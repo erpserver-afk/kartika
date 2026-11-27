@@ -94,7 +94,21 @@ export default async function handler(req:any,res:any){
     const sum=(snap:any,key:string)=>snap.docs.reduce((n:number,d:any)=>n+Number(d.data()?.[key]||0),0);
     const stockRows=stock.docs.map((d:any)=>d.data());const stockNet=stockRows.reduce((n:number,x:any)=>n+(x.movement==="IN"||x.movement==="ADJUSTMENT"&&x.adjustmentDirection!=="OUT"?1:-1)*Number(x.quantity||0),0);
     const journalRows=journals.docs.map((d:any)=>d.data());
-    return reply(res,200,{summary:{purchaseOrders:purchases.size,purchaseValue:sum(purchases,"total"),salesOrders:sales.size,salesValue:sum(sales,"total"),productionOrders:production.size,plannedProduction:sum(production,"plannedQty"),attendanceEntries:attendance.size,pendingLeaves:leaves.docs.filter((d:any)=>d.data().status==="Pending").length,payrollValue:sum(payroll,"netPay"),journalEntries:journals.size,postedDebits:journalRows.filter((x:any)=>x.status==="Posted").reduce((n:number,x:any)=>n+Number(x.totalDebit||0),0),stockNet},recent:{purchases:purchases.docs.slice(0,5).map((d:any)=>({id:d.id,...d.data()})),sales:sales.docs.slice(0,5).map((d:any)=>({id:d.id,...d.data()})),journals:journals.docs.slice(0,5).map((d:any)=>({id:d.id,...d.data()}))}});
+    const accountBalances=new Map<string,any>();
+    for(const journal of journalRows){
+     if(journal.status!=="Posted"&&journal.status!=="Reversed")continue;
+     const factor=journal.status==="Reversed"?-1:1;
+     for(const line of (journal.lines||[])){
+      const key=String(line.accountCode||"UNKNOWN");
+      const row=accountBalances.get(key)||{accountCode:key,accountName:String(line.accountName||key),debit:0,credit:0,balance:0};
+      row.debit+=factor*Number(line.debit||0);row.credit+=factor*Number(line.credit||0);
+      row.balance=row.debit-row.credit;accountBalances.set(key,row);
+     }
+    }
+    const trialBalance=[...accountBalances.values()].sort((a,b)=>a.accountCode.localeCompare(b.accountCode));
+    const trialDebit=trialBalance.reduce((n:number,x:any)=>n+x.debit,0);
+    const trialCredit=trialBalance.reduce((n:number,x:any)=>n+x.credit,0);
+    return reply(res,200,{trialBalance,trialBalanceTotals:{debit:trialDebit,credit:trialCredit,balanced:Math.abs(trialDebit-trialCredit)<0.01},summary:{purchaseOrders:purchases.size,purchaseValue:sum(purchases,"total"),salesOrders:sales.size,salesValue:sum(sales,"total"),productionOrders:production.size,plannedProduction:sum(production,"plannedQty"),attendanceEntries:attendance.size,pendingLeaves:leaves.docs.filter((d:any)=>d.data().status==="Pending").length,payrollValue:sum(payroll,"netPay"),journalEntries:journals.size,postedDebits:journalRows.filter((x:any)=>x.status==="Posted").reduce((n:number,x:any)=>n+Number(x.totalDebit||0),0),stockNet},recent:{purchases:purchases.docs.slice(0,5).map((d:any)=>({id:d.id,...d.data()})),sales:sales.docs.slice(0,5).map((d:any)=>({id:d.id,...d.data()})),journals:journals.docs.slice(0,5).map((d:any)=>({id:d.id,...d.data()}))}});
    }
    const module=String(req.query?.module||req.body?.module||"");const config=MODULES[module];
    if(!config)return reply(res,400,{error:"Unknown business module."});
@@ -135,6 +149,16 @@ export default async function handler(req:any,res:any){
     const updates:any={};for(const k of ["status","notes","reason","checkIn","checkOut","paymentDate","producedQty"])if(b[k]!==undefined)updates[k]=b[k];
     if(module==="manufacturing"&&nextStatus==="Completed"&&Number(b.producedQty??old.data()?.plannedQty)<=0)return reply(res,400,{error:"Produced quantity must be greater than zero."});
     if(Object.keys(updates).length===0)return reply(res,400,{error:"No supported changes supplied."});
+    if(module==="accounting"&&(nextStatus==="Posted"||nextStatus==="Reversed")){
+     const journal=old.data()||{};const sign=nextStatus==="Reversed"?-1:1;
+     const ledger=companyRef.collection("accountingLedger");const batch=db.batch();
+     for(const line of (journal.lines||[])){
+      const entry=ledger.doc();
+      batch.set(entry,{journalId:id,journalNo:String(journal.journalNo||""),date:String(journal.date||""),accountCode:String(line.accountCode||""),accountName:String(line.accountName||""),debit:sign*Number(line.debit||0),credit:sign*Number(line.credit||0),description:String(journal.description||""),postingStatus:nextStatus,createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid});
+     }
+     batch.update(ref,{...updates,updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid});
+     await batch.commit();return reply(res,200,{success:true,ledgerEntries:(journal.lines||[]).length,postingStatus:nextStatus});
+    }
     if((module==="purchase"&&nextStatus==="Received")||(module==="sales"&&nextStatus==="Dispatched")||(module==="manufacturing"&&nextStatus==="Completed")){
      const ledger=companyRef.collection("inventoryTransactions");const docData=old.data()||{};const movements:any[]=[];
      if(module==="purchase"||module==="sales"){
