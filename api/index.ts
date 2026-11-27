@@ -5,7 +5,8 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 const TYPES=["items","product-categories","product-groups","brands","units","sizes","colours","raw-materials","finished-goods","warehouses","storage-locations","stock-reasons","suppliers","customers","transporters","job-workers","agents","bom","machines","work-centres","operations","processes","production-routes","quality-parameters","defect-types","employees","departments","designations","shifts","branches","accounts","tax-rates","payment-terms","cost-centres","expense-categories"];
 const FIELDS=new Set(["code","name","description","parentCategory","phone","email","gstin","address","status","unit","category","hsn","gstRate","size","colour","branch","paymentTerms","creditLimit","symbol","decimalPrecision","contactName","joiningDate","department","designation","notes","rate","openingStock","reorderLevel","machineType","capacity","process","sequence","accountType","accountGroup","taxType","effectiveFrom","warehouse","categoryId","unitId","groupId","brandId","sizeId","colourId","itemId","warehouseId","departmentId","designationId","categoryName","unitName","groupName","brandName","sizeName","colourName","itemName","warehouseName","departmentName","designationName"]);
 const DEPENDENCIES:Record<string,Record<string,string>>={
- "product-categories":{parentCategory:"product-categories"},\n "items":{categoryId:"product-categories",unitId:"units",groupId:"product-groups",brandId:"brands",sizeId:"sizes",colourId:"colours"},
+ "product-categories":{parentCategory:"product-categories"},
+ "items":{categoryId:"product-categories",unitId:"units",groupId:"product-groups",brandId:"brands",sizeId:"sizes",colourId:"colours"},
  "raw-materials":{itemId:"items",categoryId:"product-categories",unitId:"units"},
  "finished-goods":{itemId:"items",categoryId:"product-categories",unitId:"units"},
  "storage-locations":{warehouseId:"warehouses"},
