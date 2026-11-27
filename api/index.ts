@@ -49,6 +49,95 @@ export default async function handler(req:any,res:any){
    if(!itemCode||!itemName||!warehouse||!unit||!Number.isFinite(quantity)||quantity<=0||!Number.isSafeInteger(Math.round(quantity*1000))||!(["IN","OUT","ADJUSTMENT"].includes(movement))||(movement==="ADJUSTMENT"&&!(["IN","OUT"].includes(adjustmentDirection))))return reply(res,400,{error:"Enter item, warehouse, unit, a positive quantity and valid movement type."});
    const ref=ledger.doc();await ref.set({itemCode,itemName,warehouse,movement,adjustmentDirection:movement==="ADJUSTMENT"?adjustmentDirection:null,quantity,unit,reference,notes,createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid});return reply(res,201,{success:true,id:ref.id});
   }
+
+  const companyPath=(companyId:string)=>db.collection("companies").doc(companyId);
+  if(resource==="settings"){
+   const companyId=String(req.query?.companyId||req.body?.companyId||"");
+   if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId))return reply(res,400,{error:"Select a valid company."});
+   const companyRef=companyPath(companyId);const companySnap=await companyRef.get();
+   if(!companySnap.exists||companySnap.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
+   const settingsRef=companyRef.collection("configuration").doc("general");
+   if(req.method==="GET"){const settings=await settingsRef.get();return reply(res,200,{company:{id:companyId,...companySnap.data()},settings:settings.data()||{currency:"INR",financialYearStart:"04-01",timezone:"Asia/Kolkata"}});}
+   if(req.method==="PATCH"){
+    const b=req.body||{};const allowedCompany:any={name:b.name,address:b.address,gstin:b.gstin,phone:b.phone,email:b.email};
+    const companyUpdate:any={};for(const [k,v] of Object.entries(allowedCompany))if(typeof v==="string")companyUpdate[k]=v.trim().slice(0,500);
+    const settingUpdate:any={};for(const k of ["currency","financialYearStart","timezone","dateFormat","negativeStockAllowed"])if(b[k]!==undefined)settingUpdate[k]=b[k];
+    if(Object.keys(companyUpdate).length)await companyRef.update(companyUpdate);
+    if(Object.keys(settingUpdate).length)await settingsRef.set({...settingUpdate,updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid},{merge:true});
+    return reply(res,200,{success:true});
+   }
+   return reply(res,405,{error:"Settings support GET and PATCH."});
+  }
+  const MODULES:any={
+   purchase:{collection:"purchaseOrders",number:"docNo",party:"supplierName",dates:["orderDate","expectedDate"],statuses:["Draft","Approved","Received","Cancelled"],lines:true},
+   sales:{collection:"salesOrders",number:"docNo",party:"customerName",dates:["orderDate","dueDate"],statuses:["Draft","Confirmed","Dispatched","Cancelled"],lines:true},
+   manufacturing:{collection:"productionOrders",number:"orderNo",dates:["startDate","dueDate"],statuses:["Planned","In Progress","Completed","Cancelled"],lines:false},
+   "hr-attendance":{collection:"attendance",number:"entryNo",dates:["date"],statuses:["Present","Absent","Half Day","Leave"],lines:false},
+   "hr-leaves":{collection:"leaveRequests",number:"requestNo",dates:["fromDate","toDate"],statuses:["Pending","Approved","Rejected","Cancelled"],lines:false},
+   payroll:{collection:"payrollRuns",number:"payrollNo",dates:["period"],statuses:["Draft","Approved","Paid","Cancelled"],lines:false},
+   accounting:{collection:"journalEntries",number:"journalNo",dates:["date"],statuses:["Draft","Posted","Reversed"],lines:true}
+  };
+  if(resource==="documents"||resource==="reports"){
+   const companyId=String(req.query?.companyId||req.body?.companyId||"");
+   if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId))return reply(res,400,{error:"Select a valid company."});
+   const companyRef=companyPath(companyId);const companySnap=await companyRef.get();
+   if(!companySnap.exists||companySnap.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
+   const root=companyRef.collection("operations");
+   if(resource==="reports"){
+    const [purchases,sales,production,attendance,leaves,payroll,journals,stock]=await Promise.all([
+     root.doc("purchaseOrders").collection("records").limit(500).get(),root.doc("salesOrders").collection("records").limit(500).get(),
+     root.doc("productionOrders").collection("records").limit(500).get(),root.doc("attendance").collection("records").limit(500).get(),
+     root.doc("leaveRequests").collection("records").limit(500).get(),root.doc("payrollRuns").collection("records").limit(500).get(),
+     root.doc("journalEntries").collection("records").limit(500).get(),
+     companyRef.collection("inventoryTransactions").orderBy("createdAt","desc").limit(500).get()
+    ]);
+    const sum=(snap:any,key:string)=>snap.docs.reduce((n:number,d:any)=>n+Number(d.data()?.[key]||0),0);
+    const stockRows=stock.docs.map((d:any)=>d.data());const stockNet=stockRows.reduce((n:number,x:any)=>n+(x.movement==="IN"||x.movement==="ADJUSTMENT"&&x.adjustmentDirection!=="OUT"?1:-1)*Number(x.quantity||0),0);
+    const journalRows=journals.docs.map((d:any)=>d.data());
+    return reply(res,200,{summary:{purchaseOrders:purchases.size,purchaseValue:sum(purchases,"total"),salesOrders:sales.size,salesValue:sum(sales,"total"),productionOrders:production.size,plannedProduction:sum(production,"plannedQty"),attendanceEntries:attendance.size,pendingLeaves:leaves.docs.filter((d:any)=>d.data().status==="Pending").length,payrollValue:sum(payroll,"netPay"),journalEntries:journals.size,postedDebits:journalRows.filter((x:any)=>x.status==="Posted").reduce((n:number,x:any)=>n+Number(x.totalDebit||0),0),stockNet},recent:{purchases:purchases.docs.slice(0,5).map((d:any)=>({id:d.id,...d.data()})),sales:sales.docs.slice(0,5).map((d:any)=>({id:d.id,...d.data()})),journals:journals.docs.slice(0,5).map((d:any)=>({id:d.id,...d.data()}))}});
+   }
+   const module=String(req.query?.module||req.body?.module||"");const config=MODULES[module];
+   if(!config)return reply(res,400,{error:"Unknown business module."});
+   const collection=root.doc(config.collection).collection("records");
+   if(req.method==="GET"){const snap=await collection.orderBy("createdAt","desc").limit(500).get();return reply(res,200,{records:snap.docs.map((d:any)=>({id:d.id,...d.data()}))});}
+   if(req.method==="POST"){
+    const b=req.body||{};const data:any={};const allowed=["docNo","orderNo","entryNo","requestNo","payrollNo","journalNo","supplierName","customerName","supplierId","customerId","employeeCode","employeeName","productCode","productName","plannedQty","producedQty","startDate","dueDate","orderDate","expectedDate","date","fromDate","toDate","period","checkIn","checkOut","leaveType","days","basic","hra","allowance","deduction","netPay","paymentDate","description","reason","notes","warehouse","status","lines","total","subtotal","taxTotal","totalDebit","totalCredit","accountCode","accountName"];
+    for(const k of allowed)if(b[k]!==undefined)data[k]=b[k];
+    const docNo=String(data[config.number]||"").trim();if(!docNo)return reply(res,400,{error:config.number+" is required."});
+    const duplicate=await collection.where(config.number,"==",docNo).limit(1).get();if(!duplicate.empty)return reply(res,409,{error:"Document number already exists."});
+    if(config.party&&!String(data[config.party]||"").trim())return reply(res,400,{error:config.party+" is required."});
+    if(config.lines){
+     if(!Array.isArray(data.lines)||data.lines.length<2&&module==="accounting"||!Array.isArray(data.lines)||data.lines.length===0&&module!=="accounting")return reply(res,400,{error:"Add valid document line items."});
+     if(module==="accounting"){
+      let debit=0,credit=0;for(const line of data.lines){const d=Number(line.debit||0),c=Number(line.credit||0);if(!line.accountCode||!line.accountName||d<0||c<0||(!d&&!c)||(d&&c))return reply(res,400,{error:"Each journal line needs an account and either debit or credit."});debit+=d;credit+=c;}
+      if(Math.abs(debit-credit)>0.01)return reply(res,400,{error:"Journal entry is not balanced. Total debit and credit must match."});
+      data.totalDebit=debit;data.totalCredit=credit;
+     }else{
+      let subtotal=0,taxTotal=0;data.lines=data.lines.map((line:any)=>{const qty=Number(line.qty),rate=Number(line.rate),gstRate=Number(line.gstRate||0);if(!line.itemCode||!line.itemName||!Number.isFinite(qty)||qty<=0||!Number.isFinite(rate)||rate<0||gstRate<0||gstRate>100)throw new Error("Every line needs item code, item name, positive quantity, valid rate and GST rate.");const amount=qty*rate,tax=amount*gstRate/100;subtotal+=amount;taxTotal+=tax;return{itemCode:String(line.itemCode).slice(0,80),itemName:String(line.itemName).slice(0,200),qty,rate,gstRate,amount,tax};});
+      data.subtotal=subtotal;data.taxTotal=taxTotal;data.total=subtotal+taxTotal;
+     }
+    }
+    if(module==="manufacturing"&&(!Number.isFinite(Number(data.plannedQty))||Number(data.plannedQty)<=0))return reply(res,400,{error:"Planned quantity must be greater than zero."});
+    if(module==="payroll"){for(const k of ["basic","hra","allowance","deduction"])data[k]=Number(data[k]||0);data.netPay=data.basic+data.hra+data.allowance-data.deduction;if(data.netPay<0)return reply(res,400,{error:"Payroll deductions cannot exceed earnings."});}
+    if(module==="hr-attendance"&&(!data.employeeCode||!data.date))return reply(res,400,{error:"Employee code and attendance date are required."});
+    if(module==="hr-leaves"&&(!data.employeeCode||!data.fromDate||!data.toDate||Number(data.days)<=0))return reply(res,400,{error:"Employee, leave dates and positive leave days are required."});
+    if(module==="manufacturing"&&(!data.productCode||!data.productName))return reply(res,400,{error:"Finished product code and name are required."});
+    data.status=data.status|| (module==="hr-attendance"?"Present":module==="hr-leaves"?"Pending":"Draft");
+    if(!config.statuses.includes(data.status))return reply(res,400,{error:"Invalid document status."});
+    const ref=collection.doc();await ref.set({...data,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,updatedBy:decoded.uid});
+    return reply(res,201,{record:{id:ref.id,...data}});
+   }
+   const id=String(req.query?.id||req.body?.id||"");if(!/^[a-zA-Z0-9_-]{10,100}$/.test(id))return reply(res,400,{error:"Invalid document ID."});const ref=collection.doc(id);const old=await ref.get();if(!old.exists)return reply(res,404,{error:"Document not found."});
+   if(req.method==="PATCH"){
+    const b=req.body||{};const nextStatus=String(b.status||"");if(nextStatus){if(!config.statuses.includes(nextStatus))return reply(res,400,{error:"Invalid status."});const current=String(old.data()?.status||"Draft");const allowedTransitions:any={purchase:{Draft:["Approved","Cancelled"],Approved:["Received","Cancelled"]},sales:{Draft:["Confirmed","Cancelled"],Confirmed:["Dispatched","Cancelled"]},manufacturing:{Planned:["In Progress","Cancelled"],"In Progress":["Completed","Cancelled"]},"hr-leaves":{Pending:["Approved","Rejected"],Approved:["Cancelled"],Rejected:[]},payroll:{Draft:["Approved","Cancelled"],Approved:["Paid"]},accounting:{Draft:["Posted"],Posted:["Reversed"]}};const permitted=allowedTransitions[module]?.[current]||[];if(!permitted.includes(nextStatus))return reply(res,409,{error:"Status transition not allowed from "+current+" to "+nextStatus+"."});}
+    const updates:any={};for(const k of ["status","notes","reason","checkIn","checkOut","paymentDate","producedQty"])if(b[k]!==undefined)updates[k]=b[k];
+    if(module==="manufacturing"&&nextStatus==="Completed"&&Number(b.producedQty??old.data()?.plannedQty)<=0)return reply(res,400,{error:"Produced quantity must be greater than zero."});
+    if(Object.keys(updates).length===0)return reply(res,400,{error:"No supported changes supplied."});
+    await ref.update({...updates,updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid});return reply(res,200,{success:true});
+   }
+   if(req.method==="DELETE"){if(!["Draft","Pending","Planned"].includes(String(old.data()?.status||"Draft")))return reply(res,409,{error:"Only draft or pending documents can be deleted."});await ref.delete();return reply(res,200,{success:true});}
+   return reply(res,405,{error:"Method not allowed."});
+  }
   if(resource!=="masters")return reply(res,404,{error:"Unknown API resource."});
   const companyId=String(req.query?.companyId||req.body?.companyId||"");const type=String(req.query?.type||req.body?.type||"");
   if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId)||!TYPES.includes(type))return reply(res,400,{error:"Select a valid company and master."});
