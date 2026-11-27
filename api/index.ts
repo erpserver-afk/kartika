@@ -133,6 +133,19 @@ export default async function handler(req:any,res:any){
     const updates:any={};for(const k of ["status","notes","reason","checkIn","checkOut","paymentDate","producedQty"])if(b[k]!==undefined)updates[k]=b[k];
     if(module==="manufacturing"&&nextStatus==="Completed"&&Number(b.producedQty??old.data()?.plannedQty)<=0)return reply(res,400,{error:"Produced quantity must be greater than zero."});
     if(Object.keys(updates).length===0)return reply(res,400,{error:"No supported changes supplied."});
+    if((module==="purchase"&&nextStatus==="Received")||(module==="sales"&&nextStatus==="Dispatched")||(module==="manufacturing"&&nextStatus==="Completed")){
+     const ledger=companyRef.collection("inventoryTransactions");const docData=old.data()||{};const movements:any[]=[];
+     if(module==="purchase"||module==="sales"){
+      for(const line of (docData.lines||[])){movements.push({itemCode:String(line.itemCode||""),itemName:String(line.itemName||""),warehouse:String(docData.warehouse||"Main Warehouse"),movement:module==="purchase"?"IN":"OUT",quantity:Number(line.qty||0),unit:String(line.unit||"PCS"),reference:String(docData[config.number]||""),notes:module==="purchase"?"Goods received against purchase order":"Goods dispatched against sales order"});}
+     }else{movements.push({itemCode:String(docData.productCode||""),itemName:String(docData.productName||""),warehouse:String(docData.warehouse||"Main Warehouse"),movement:"IN",quantity:Number(b.producedQty??docData.plannedQty??0),unit:String(docData.unit||"PCS"),reference:String(docData.orderNo||""),notes:"Finished goods received from production"});}
+     if(movements.some(x=>!x.itemCode||!x.itemName||!Number.isFinite(x.quantity)||x.quantity<=0))return reply(res,400,{error:"Document lines or production quantity are invalid for stock posting."});
+     if(module==="sales"){
+      const current=await ledger.orderBy("createdAt","desc").limit(500).get();const balances=new Map<string,number>();
+      for(const snap of current.docs){const row=snap.data();const key=[row.itemCode,row.warehouse||"Main Warehouse",row.unit||"PCS"].join("::");balances.set(key,(balances.get(key)||0)+(row.movement==="IN"?Number(row.quantity||0):row.movement==="OUT"?-Number(row.quantity||0):row.movement==="ADJUSTMENT"?(row.adjustmentDirection==="OUT"?-1:1)*Number(row.quantity||0):0));}
+      for(const move of movements){const key=[move.itemCode,move.warehouse,move.unit].join("::");const available=balances.get(key)||0;if(available<move.quantity)return reply(res,409,{error:"Insufficient stock for "+move.itemCode+". Available: "+available+" "+move.unit+", required: "+move.quantity+"."});balances.set(key,available-move.quantity);}
+     }
+     const batch=db.batch();for(const move of movements){const entry=ledger.doc();batch.set(entry,{...move,createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,sourceModule:module,sourceDocumentId:id});}batch.update(ref,{...updates,updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid});await batch.commit();return reply(res,200,{success:true,stockEntries:movements.length});
+    }
     await ref.update({...updates,updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid});return reply(res,200,{success:true});
    }
    if(req.method==="DELETE"){if(!["Draft","Pending","Planned"].includes(String(old.data()?.status||"Draft")))return reply(res,409,{error:"Only draft or pending documents can be deleted."});await ref.delete();return reply(res,200,{success:true});}
