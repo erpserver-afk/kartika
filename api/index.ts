@@ -18,7 +18,7 @@ export default async function handler(req:any,res:any){
   if(resource==="inventory"){
    const inventoryCompanyId=String(req.query?.companyId||req.body?.companyId||"");if(!/^[a-zA-Z0-9_-]{2,100}$/.test(inventoryCompanyId))return reply(res,400,{error:"Select a valid company."});const inventoryCompany=await db.collection("companies").doc(inventoryCompanyId).get();if(!inventoryCompany.exists||inventoryCompany.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
    const ledger=db.collection("companies").doc(inventoryCompanyId).collection("inventoryTransactions");
-   if(req.method==="GET"){const snap=await ledger.orderBy("createdAt","desc").limit(500).get();const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
+   if(req.method==="GET"){const snap=await ledger.orderBy("createdAt","desc").limit(500).get();const rows:any[]=snap.docs.map(d=>({id:d.id,...d.data()}));
     const balances=new Map<string,any>();
     for(const row of rows){
      const key=[row.itemCode,row.warehouse,row.unit].join("::");
