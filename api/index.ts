@@ -10,7 +10,7 @@ function payload(input:any){const out:Record<string,unknown>={};for(const [k,v] 
 export default async function handler(req:any,res:any){
  res.setHeader("Cache-Control","no-store");if(req.method==="OPTIONS")return res.status(204).end();if(!["GET","POST","PATCH","DELETE"].includes(req.method))return reply(res,405,{error:"Method not allowed"});
  try{
-  const {auth,db}=services();const h=String(req.headers.authorization||"");if(!h.startsWith("Bearer "))return reply(res,401,{error:"Please sign in again."});
+  const resource=String(req.query?.resource||"masters");if(resource==="health"){const {db}=services();await db.collection("companies").limit(1).get();return reply(res,200,{status:"ok",service:"KRATIKA FASHION GROUP ERP API",database:"connected"});}\n  const {auth,db}=services();const h=String(req.headers.authorization||"");if(!h.startsWith("Bearer "))return reply(res,401,{error:"Please sign in again."});
   const decoded=await auth.verifyIdToken(h.slice(7));const user=await db.collection("users").doc(decoded.uid).get();const profile=user.data()||{};
   if(!user.exists||profile.role!=="super_admin"||profile.active!==true)return reply(res,403,{error:"Active Super Admin profile is required."});
   const resource=String(req.query?.resource||"masters");
