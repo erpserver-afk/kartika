@@ -1,15 +1,13 @@
 {
-  "name": "mananifuture-erp",
-  "version": "0.1.0",
+  "name": "kratika-fashion-group-erp",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:api": "tsx watch --env-file=.env server/dev.ts",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "migrate": "tsx scripts/migrate.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -23,7 +21,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.26.0",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "firebase-admin": "^12.7.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
