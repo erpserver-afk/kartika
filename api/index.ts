@@ -18,11 +18,20 @@ export default async function handler(req:any,res:any){
   if(resource==="inventory"){
    const inventoryCompanyId=String(req.query?.companyId||req.body?.companyId||"");if(!/^[a-zA-Z0-9_-]{2,100}$/.test(inventoryCompanyId))return reply(res,400,{error:"Select a valid company."});const inventoryCompany=await db.collection("companies").doc(inventoryCompanyId).get();if(!inventoryCompany.exists||inventoryCompany.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
    const ledger=db.collection("companies").doc(inventoryCompanyId).collection("inventoryTransactions");
-   if(req.method==="GET"){const snap=await ledger.orderBy("createdAt","desc").limit(500).get();const rows=snap.docs.map(d=>({id:d.id,...d.data()}));return reply(res,200,{transactions:rows});}
+   if(req.method==="GET"){const snap=await ledger.orderBy("createdAt","desc").limit(500).get();const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
+    const balances=new Map<string,any>();
+    for(const row of rows){
+     const key=[row.itemCode,row.warehouse,row.unit].join("::");
+     const current=balances.get(key)||{itemCode:row.itemCode,itemName:row.itemName,warehouse:row.warehouse,unit:row.unit,onHand:0};
+     const qty=Number(row.quantity||0);
+     current.onHand+=row.movement==="IN"?qty:row.movement==="OUT"?-qty:row.movement==="ADJUSTMENT"?(row.adjustmentDirection==="OUT"?-qty:qty):0;
+     balances.set(key,current);
+    }
+    return reply(res,200,{transactions:rows,balances:[...balances.values()].sort((a,b)=>a.itemCode.localeCompare(b.itemCode))});}
    if(req.method!=="POST")return reply(res,405,{error:"Inventory entries are append-only. Only GET and POST are allowed."});
-   const b=req.body||{};const itemCode=String(b.itemCode||"").trim().slice(0,80);const itemName=String(b.itemName||"").trim().slice(0,200);const warehouse=String(b.warehouse||"").trim().slice(0,150);const movement=String(b.movement||"");const quantity=Number(b.quantity);const unit=String(b.unit||"").trim().slice(0,30);const reference=String(b.reference||"").trim().slice(0,100);const notes=String(b.notes||"").trim().slice(0,1000);
-   if(!itemCode||!itemName||!warehouse||!unit||!Number.isFinite(quantity)||quantity<=0||!Number.isSafeInteger(Math.round(quantity*1000))||!(["IN","OUT","ADJUSTMENT"].includes(movement)))return reply(res,400,{error:"Enter item, warehouse, unit, a positive quantity and valid movement type."});
-   const ref=ledger.doc();await ref.set({itemCode,itemName,warehouse,movement,quantity,unit,reference,notes,createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid});return reply(res,201,{success:true,id:ref.id});
+   const b=req.body||{};const itemCode=String(b.itemCode||"").trim().slice(0,80);const itemName=String(b.itemName||"").trim().slice(0,200);const warehouse=String(b.warehouse||"").trim().slice(0,150);const movement=String(b.movement||"");const adjustmentDirection=String(b.adjustmentDirection||"IN");const quantity=Number(b.quantity);const unit=String(b.unit||"").trim().slice(0,30);const reference=String(b.reference||"").trim().slice(0,100);const notes=String(b.notes||"").trim().slice(0,1000);
+   if(!itemCode||!itemName||!warehouse||!unit||!Number.isFinite(quantity)||quantity<=0||!Number.isSafeInteger(Math.round(quantity*1000))||!(["IN","OUT","ADJUSTMENT"].includes(movement))||(movement==="ADJUSTMENT"&&!(["IN","OUT"].includes(adjustmentDirection))))return reply(res,400,{error:"Enter item, warehouse, unit, a positive quantity and valid movement type."});
+   const ref=ledger.doc();await ref.set({itemCode,itemName,warehouse,movement,adjustmentDirection:movement==="ADJUSTMENT"?adjustmentDirection:null,quantity,unit,reference,notes,createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid});return reply(res,201,{success:true,id:ref.id});
   }
   if(resource!=="masters")return reply(res,404,{error:"Unknown API resource."});
   const companyId=String(req.query?.companyId||req.body?.companyId||"");const type=String(req.query?.type||req.body?.type||"");
