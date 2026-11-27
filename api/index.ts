@@ -15,6 +15,14 @@ export default async function handler(req:any,res:any){
   const decoded=await auth.verifyIdToken(h.slice(7));const user=await db.collection("users").doc(decoded.uid).get();const profile=user.data()||{};
   if(!user.exists||profile.role!=="super_admin"||profile.active!==true)return reply(res,403,{error:"Active Super Admin profile is required."});
   if(resource==="companies"){const snap=await db.collection("companies").where("active","==",true).get();return reply(res,200,{companies:snap.docs.map(d=>({id:d.id,...d.data()}))});}
+  if(resource==="inventory"){
+   const ledger=db.collection("companies").doc(companyId).collection("inventoryTransactions");
+   if(req.method==="GET"){const snap=await ledger.orderBy("createdAt","desc").limit(500).get();const rows=snap.docs.map(d=>({id:d.id,...d.data()}));return reply(res,200,{transactions:rows});}
+   if(req.method!=="POST")return reply(res,405,{error:"Inventory entries are append-only. Only GET and POST are allowed."});
+   const b=req.body||{};const itemCode=String(b.itemCode||"").trim().slice(0,80);const itemName=String(b.itemName||"").trim().slice(0,200);const warehouse=String(b.warehouse||"").trim().slice(0,150);const movement=String(b.movement||"");const quantity=Number(b.quantity);const unit=String(b.unit||"").trim().slice(0,30);const reference=String(b.reference||"").trim().slice(0,100);const notes=String(b.notes||"").trim().slice(0,1000);
+   if(!itemCode||!itemName||!warehouse||!unit||!Number.isFinite(quantity)||quantity<=0||!Number.isSafeInteger(Math.round(quantity*1000))||!(["IN","OUT","ADJUSTMENT"].includes(movement)))return reply(res,400,{error:"Enter item, warehouse, unit, a positive quantity and valid movement type."});
+   const ref=ledger.doc();await ref.set({itemCode,itemName,warehouse,movement,quantity,unit,reference,notes,createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid});return reply(res,201,{success:true,id:ref.id});
+  }
   if(resource!=="masters")return reply(res,404,{error:"Unknown API resource."});
   const companyId=String(req.query?.companyId||req.body?.companyId||"");const type=String(req.query?.type||req.body?.type||"");
   if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId)||!TYPES.includes(type))return reply(res,400,{error:"Select a valid company and master."});
