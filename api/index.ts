@@ -14,7 +14,6 @@ export default async function handler(req:any,res:any){
   const {auth,db}=services();const h=String(req.headers.authorization||"");if(!h.startsWith("Bearer "))return reply(res,401,{error:"Please sign in again."});
   const decoded=await auth.verifyIdToken(h.slice(7));const user=await db.collection("users").doc(decoded.uid).get();const profile=user.data()||{};
   if(!user.exists||profile.role!=="super_admin"||profile.active!==true)return reply(res,403,{error:"Active Super Admin profile is required."});
-  const resource=String(req.query?.resource||"masters");
   if(resource==="companies"){const snap=await db.collection("companies").where("active","==",true).get();return reply(res,200,{companies:snap.docs.map(d=>({id:d.id,...d.data()}))});}
   if(resource!=="masters")return reply(res,404,{error:"Unknown API resource."});
   const companyId=String(req.query?.companyId||req.body?.companyId||"");const type=String(req.query?.type||req.body?.type||"");
