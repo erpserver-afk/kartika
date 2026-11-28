@@ -233,7 +233,7 @@ export default async function handler(req:any,res:any){
       process:String(p.process||""),orderMaterial:String(p.orderMaterial||""),itemCode:String(p.rawMaterialCode||p.itemCode||""),
       receivedQty:item.receivedQty,shrinkageQty:item.shrinkageQty,consumedQty:item.receivedQty+item.shrinkageQty,
       orderedQty:Number(p.orderQty||0),unit:String(p.unit||"PCS"),rate:Number(p.rate||0),
-      cgst:Number(p.cgst||0),sgst:Number(p.sgst||0),igst:Number(p.igst||0),
+      netAmount:Number(p.netAmount||0),cgst:Number(p.cgst||0),sgst:Number(p.sgst||0),igst:Number(p.igst||0),cgstPct:Number(p.netAmount||0)>0?Number(p.cgst||0)/Number(p.netAmount)*100:0,sgstPct:Number(p.netAmount||0)>0?Number(p.sgst||0)/Number(p.netAmount)*100:0,igstPct:Number(p.netAmount||0)>0?Number(p.igst||0)/Number(p.netAmount)*100:0,
       createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid
      };
      tx.create(grnRef,record);
