@@ -38,8 +38,50 @@ bom:[{key:"code",label:"BOM Code",required:true},{key:"name",label:"BOM / Produc
 function parseCsv(text:string){const rows:string[][]=[];let row:string[]=[];let cell="";let quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===","&&!quoted){row.push(cell.trim());cell="";}else if((c==="\n"||c==="\r")&&!quoted){if(c==="\r"&&text[i+1]==="\n")i++;row.push(cell.trim());if(row.some(x=>x!==""))rows.push(row);row=[];cell="";}else cell+=c;}row.push(cell.trim());if(row.some(x=>x!==""))rows.push(row);if(rows.length<2)throw new Error("CSV mein header aur kam se kam ek data row hona chahiye.");const headers=rows[0].map(x=>x.replace(/^\uFEFF/,""));return rows.slice(1).map((cells,index)=>({line:index+2,data:Object.fromEntries(headers.map((h,i)=>[h,cells[i]||""]))}));}
 function formatCreatedAt(value:any){if(!value)return "—";let date:Date;if(value instanceof Date)date=value;else if(typeof value==="number")date=new Date(value);else if(typeof value==="string")date=new Date(value);else{const seconds=Number(value.seconds??value._seconds);const nanos=Number(value.nanoseconds??value._nanoseconds??0);date=Number.isFinite(seconds)&&seconds>0?new Date(seconds*1000+nanos/1e6):new Date(NaN);}return Number.isNaN(date.getTime())?"—":date.toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});}
 async function loginRequest(email:string,password:string){const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+API_KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})});const d=await r.json();if(!r.ok)throw new Error(d.error?.message==="INVALID_LOGIN_CREDENTIALS"?"Email or password is incorrect.":d.error?.message||"Login failed.");return d;}
-async function refreshIdToken(){const refreshToken=sessionStorage.getItem("erp_refresh_token");if(!refreshToken)return null;const r=await fetch("https://securetoken.googleapis.com/v1/token?key="+API_KEY,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:refreshToken})});const d=await r.json();if(!r.ok)throw new Error("Session expired. Please sign in again.");sessionStorage.setItem("erp_token",d.id_token);sessionStorage.setItem("erp_refresh_token",d.refresh_token);return d.id_token as string;}
-async function callApi(token:string,params:any,method="GET",body?:any){const send=(accessToken:string)=>fetch("/api?"+new URLSearchParams(params),{method,headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});let r=await send(token);if(r.status===401){const renewed=await refreshIdToken();if(renewed)r=await send(renewed);}const d=await r.json().catch(()=>({error:"Unexpected server response"}));if(!r.ok)throw new Error(d.error||"Request failed.");return d;}
+let refreshInFlight:Promise<string|null>|null=null;
+async function refreshIdToken():Promise<string|null>{
+ if(refreshInFlight)return refreshInFlight;
+ refreshInFlight=(async()=>{
+  const refreshToken=sessionStorage.getItem("erp_refresh_token");
+  if(!refreshToken)return null;
+  let response:Response;
+  try{
+   response=await fetch("https://securetoken.googleapis.com/v1/token?key="+API_KEY,{
+    method:"POST",
+    headers:{"Content-Type":"application/x-www-form-urlencoded"},
+    body:new URLSearchParams({grant_type:"refresh_token",refresh_token:refreshToken})
+   });
+  }catch{
+   throw new Error("Session refresh failed due to a network error. Please retry.");
+  }
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.id_token||!data.refresh_token){
+   ["erp_token","erp_refresh_token"].forEach(key=>sessionStorage.removeItem(key));
+   throw new Error("Your session has expired. Please sign in again.");
+  }
+  sessionStorage.setItem("erp_token",data.id_token);
+  sessionStorage.setItem("erp_refresh_token",data.refresh_token);
+  return data.id_token as string;
+ })();
+ try{return await refreshInFlight;}finally{refreshInFlight=null;}
+}
+async function callApi(token:string,params:any,method="GET",body?:any){
+ const send=(accessToken:string)=>fetch("/api?"+new URLSearchParams(params),{
+  method,
+  headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},
+  ...(body?{body:JSON.stringify(body)}:{})
+ });
+ const currentToken=sessionStorage.getItem("erp_token")||token;
+ let response=await send(currentToken);
+ if(response.status===401){
+  const renewed=await refreshIdToken();
+  if(!renewed)throw new Error("Your session has expired. Please sign in again.");
+  response=await send(renewed);
+ }
+ const data=await response.json().catch(()=>({error:"The ERP server returned an unreadable response. Please retry; if it continues, contact support."}));
+ if(!response.ok)throw new Error(data.error||"Request failed.");
+ return data;
+}
 async function uploadSalesPhoto(token:string,companyId:string,file:File){const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");reader.onerror=()=>reject(new Error("Photo file read nahi ho payi."));reader.readAsDataURL(file);});return callApi(token,{resource:"product-photo",companyId},"POST",{fileName:file.name,contentType:file.type,base64});}
 
 function SearchableSelect({value,onChange,options,placeholder="Select…",required=false,disabled=false}:any){
