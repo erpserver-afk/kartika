@@ -25,3 +25,13 @@
 
 /* Sales Register: compact values with full native hover tooltip */
 .sales-register .sales-hover-detail{display:inline-block;max-width:135px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;cursor:help}
+
+
+/* Shared ERP interaction and print-friendly presentation standards */
+:root{--erp-navy:#172743;--erp-gold:#c6a66b;--erp-line:#e2e7ef;--erp-muted:#748197;--erp-surface:#fff;--erp-radius:10px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(94,125,174,.28);outline-offset:2px}
+input:disabled,select:disabled,textarea:disabled,button:disabled{cursor:not-allowed;opacity:.62}
+.fields input:invalid:not(:placeholder-shown),.fields select:invalid,.fields textarea:invalid{border-color:#c66b62}
+.fields label small{font-size:10px;color:var(--erp-muted);font-weight:500}
+.pdf-action{padding:8px 12px;font-size:10px;white-space:nowrap}
+@media print{.sidebar,.topbar,.heading-actions,.dialog-actions,.nav,.profile,.pdf-action{display:none!important}.page{padding:0!important;max-width:none!important}.panel{border:0!important;box-shadow:none!important}.table-scroll{overflow:visible!important}table{width:100%!important;white-space:normal!important}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{font-size:9px!important;padding:5px!important}}
