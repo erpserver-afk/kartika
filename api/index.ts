@@ -22,7 +22,7 @@ async function validateDependencies(db:any,companyId:string,type:string,data:any
   if(!snap.exists||snap.data()?.status==="Inactive")throw new Error("Selected "+master+" record is missing or inactive. Refresh the form and select an active record.");
  }
 }
-function services(){const raw=process.env.FIREBASE_SERVICE_ACCOUNT_JSON;if(!raw)throw new Error("Firebase Admin credentials are not configured.");if(!getApps().length)initializeApp({credential:cert(JSON.parse(raw))});return{auth:getAuth(),db:getFirestore()};}
+function services(){const raw=process.env.FIREBASE_SERVICE_ACCOUNT_JSON;if(!raw)throw new Error("Firebase Admin credentials are not configured.");if(!getApps().length)initializeApp({credential:cert(JSON.parse(raw)),storageBucket:"kratika-fashion-group-erp.firebasestorage.app"});return{auth:getAuth(),db:getFirestore()};}
 function reply(res:any,status:number,data:unknown){return res.status(status).setHeader("Cache-Control","no-store").json(data);}
 function payload(input:any){const out:Record<string,unknown>={};for(const [k,v] of Object.entries(input||{})){if(FIELDS.has(k)&&(typeof v==="string"||typeof v==="number"||typeof v==="boolean"))out[k]=typeof v==="string"?v.trim().slice(0,2000):v;}return out;}
 export default async function handler(req:any,res:any){
