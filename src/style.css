@@ -8,3 +8,14 @@
 
 .sales-section-title{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;margin:12px 0 2px;background:linear-gradient(100deg,#f4f6fa,#fbfaf7);border:1px solid #e7eaf0;border-radius:10px;color:#1d2c49}.sales-section-title b{font:700 13px Manrope}.sales-section-title span{font-size:10px;color:#8994a6}.dialog:has(.sales-section-title){width:min(1120px,96vw);max-height:94vh;padding:26px}.dialog:has(.sales-section-title) .fields{gap:2px 18px}.dialog:has(.sales-section-title) .fields label{margin:8px 0 12px}.dialog:has(.sales-section-title) .fields input,.dialog:has(.sales-section-title) .fields select{min-height:42px;border-radius:9px}.dialog:has(.sales-section-title) .order-lines{border:1px solid #e7ebf1;border-radius:12px;padding:14px;background:#fff}.dialog:has(.sales-section-title) .order-lines .panel-head{padding-bottom:12px}.dialog:has(.sales-section-title) .order-lines table{min-width:960px}.dialog:has(.sales-section-title) .order-totals{background:#f7f8fb;border-radius:9px;margin-top:10px;padding:14px}.dialog:has(.sales-section-title) .dialog-actions{position:sticky;bottom:-26px;background:#fff;padding:16px 0 0}
 @media(max-width:700px){.dialog:has(.sales-section-title){padding:16px}.sales-section-title{align-items:flex-start;flex-direction:column}.dialog:has(.sales-section-title) .fields{grid-template-columns:1fr}}
+
+
+.search-select{position:relative;width:100%;min-width:130px}
+.search-select>input{width:100%;box-sizing:border-box;min-height:40px;padding:9px 34px 9px 11px;border:1px solid var(--border,#d7dde7);border-radius:8px;background:#fff;color:var(--text,#172033);font:inherit;outline:none}
+.search-select>input:focus{border-color:#8a9bb7;box-shadow:0 0 0 3px rgba(83,111,153,.12)}
+.search-select:after{content:"⌄";position:absolute;right:12px;top:9px;color:#7b8798;pointer-events:none}
+.search-select-options{position:absolute;z-index:1000;top:calc(100% + 4px);left:0;right:0;max-height:230px;overflow-y:auto;background:#fff;border:1px solid #dce2eb;border-radius:9px;box-shadow:0 12px 28px rgba(24,39,75,.16);padding:4px}
+.search-select-options button{display:block;width:100%;text-align:left;padding:9px 10px;border:0;border-radius:6px;background:#fff;color:#25324a;font:inherit;cursor:pointer}
+.search-select-options button:hover{background:#f0f4fa}
+.search-select-empty{padding:10px;color:#8b95a5;font-size:12px}
+.order-lines .search-select{min-width:110px}
