@@ -39,6 +39,10 @@ export function validateBusinessDocument(module: string, input: Record<string, a
         item.unitName = text(item.unitName || item.unit, 80);
         item.qty = Number(item.qty);
         if (!item.stylesNo || !item.productDescription || !item.sizeName || !item.unitName || !positive(item.qty)) errors.push("Sales line " + (index + 1) + " needs style, description, size, unit and positive quantity.");
+      } else if (module === "purchase") {
+        item.itemName = text(item.itemName, 200);
+        item.qty = Number(item.qty); item.rate = Number(item.rate); item.gstRate = Number(item.gstRate ?? 0);
+        if (!item.itemName || !positive(item.qty) || !Number.isFinite(item.rate) || item.rate < 0 || !Number.isFinite(item.gstRate) || item.gstRate < 0 || item.gstRate > 100) errors.push("PO line " + (index + 1) + " has invalid order material, quantity, rate or GST.");
       } else if (module !== "accounting") {
         item.itemCode = text(item.itemCode, 80); item.itemName = text(item.itemName, 200);
         item.qty = Number(item.qty); item.rate = Number(item.rate); item.gstRate = Number(item.gstRate ?? 0);
