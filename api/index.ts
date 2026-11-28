@@ -40,7 +40,7 @@ export default async function handler(req:any,res:any){
    const base64=String(req.body?.base64||"");if(!base64||base64.length>4*1024*1024)return reply(res,400,{error:"Photo must be 3 MB or smaller."});
    const buffer=Buffer.from(base64,"base64");if(!buffer.length||buffer.length>3*1024*1024)return reply(res,400,{error:"Photo must be 3 MB or smaller."});
    const ext=contentType==="image/jpeg"?"jpg":contentType.split("/")[1];const safeName=String(req.body?.fileName||"photo").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,80);
-   const bucket=getStorage().bucket("kratika-fashion-group-erp.firebasestorage.app");const file=bucket.file("companies/"+companyId+"/product-photos/"+randomUUID()+"_"+safeName+"."+ext);
+   const bucket=getStorage().bucket();const file=bucket.file("companies/"+companyId+"/product-photos/"+randomUUID()+"_"+safeName+"."+ext);
    await file.save(buffer,{resumable:false,metadata:{contentType,cacheControl:"private, max-age=3600"}});
    const [url]=await file.getSignedUrl({action:"read",expires:"03-01-2035"});
    return reply(res,201,{success:true,url,fileName:safeName,storagePath:file.name});
@@ -134,7 +134,7 @@ export default async function handler(req:any,res:any){
     for(const k of allowed)if(b[k]!==undefined)data[k]=b[k];
     const docNo=String(data[config.number]||"").trim();if(!docNo)return reply(res,400,{error:config.number+" is required."});
     const duplicate=await collection.where(config.number,"==",docNo).limit(1).get();if(!duplicate.empty)return reply(res,409,{error:"Document number already exists."});
-    if(config.party&&!String(data[config.party]||"").trim())return reply(res,400,{error:config.party+" is required."});if(module==="sales"){for(const [idField,typeField,label] of [["categoryId","product-categories","Category"],["itemId","items","Item"],["rawMaterialId","raw-materials","Raw Material"],["accessoryId","raw-materials","Accessory"],["productionRouteId","production-routes","Production Route"],["processId","processes","Process"]]){const selected=String(data[idField]||"");if(!selected)continue;const snap=await companyRef.collection("masters").doc(typeField).collection("records").doc(selected).get();if(!snap.exists||snap.data()?.status==="Inactive")return reply(res,400,{error:label+" selection is missing or inactive."});}}
+    if(config.party&&!String(data[config.party]||"").trim())return reply(res,400,{error:config.party+" is required."});
     if(config.lines){
      if(!Array.isArray(data.lines)||data.lines.length<2&&module==="accounting"||!Array.isArray(data.lines)||data.lines.length===0&&module!=="accounting")return reply(res,400,{error:"Add valid document line items."});
      if(module==="accounting"){
