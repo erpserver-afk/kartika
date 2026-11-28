@@ -183,17 +183,70 @@ export default async function handler(req:any,res:any){
    return reply(res,200,{poData:rows(poSnap),toBeIssueData:rows(issueSnap)});
   }
   if(resource==="grn"){
-   const [poSnap,grnSnap]=await Promise.all([root.doc("poData").collection("records").orderBy("timestamp","desc").limit(1000).get(),root.doc("grnData").collection("records").orderBy("createdAt","desc").limit(1000).get()]);
+   const grnCollection=root.doc("grnData").collection("records");
+   const [poSnap,grnSnap]=await Promise.all([
+    root.doc("poData").collection("records").orderBy("timestamp","desc").limit(1000).get(),
+    grnCollection.orderBy("createdAt","desc").limit(2000).get()
+   ]);
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
    if(req.method==="GET")return reply(res,200,{poData:rows(poSnap),grnRecords:rows(grnSnap)});
    if(req.method!=="POST")return reply(res,405,{error:"GRN supports GET and POST only."});
-   const poRowId=String(req.body?.poRowId||"");const receivedQty=Number(req.body?.receivedQty);const grnDate=String(req.body?.grnDate||"");
-   if(!/^[a-zA-Z0-9_-]{10,100}$/.test(poRowId)||!Number.isFinite(receivedQty)||receivedQty<=0||!/^\d{4}-\d{2}-\d{2}$/.test(grnDate))return reply(res,400,{error:"Valid PO Data row, received quantity and GRN date are required."});
-   const poRef=root.doc("poData").collection("records").doc(poRowId);const po=await poRef.get();if(!po.exists)return reply(res,404,{error:"PO Data row not found."});const p=po.data()||{};
-   const prior=await root.doc("grnData").collection("records").where("poRowId","==",poRowId).get();const received=prior.docs.reduce((n:number,d:any)=>n+Number(d.data()?.receivedQty||0),0);const balance=Number(p.orderQty||0)-received;if(receivedQty>balance+0.000001)return reply(res,409,{error:"Received quantity exceeds outstanding PO quantity. Balance: "+Math.max(0,balance)+" "+String(p.unit||"")});
-   const grnRef=root.doc("grnData").collection("records").doc();const countSnap=await root.doc("grnData").collection("records").get();const grnNo="GRN-"+String(countSnap.size+1).padStart(5,"0");const stockRef=companyRef.collection("inventoryTransactions").doc();const batch=db.batch();
-   const grn={grnNo,grnDate,poRowId,poNo:String(p.poNo||""),purchaseOrderId:String(p.purchaseOrderId||""),styleNo:String(p.styleNo||""),soNo:String(p.soNo||""),vendorName:String(p.vendorName||""),orderMaterial:String(p.orderMaterial||""),itemCode:String(p.rawMaterialCode||""),receivedQty,orderedQty:Number(p.orderQty||0),unit:String(p.unit||"PCS"),createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid};
-   batch.create(grnRef,grn);batch.create(stockRef,{itemCode:grn.itemCode||("PO-"+grn.poNo),itemName:grn.orderMaterial,warehouse:"Main Warehouse",movement:"IN",quantity:receivedQty,unit:grn.unit,reference:grnNo,notes:"Goods received against "+grn.poNo,createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,sourceModule:"grn",sourceDocumentId:grnRef.id});await batch.commit();const saved=await grnRef.get();if(!saved.exists)return reply(res,500,{error:"GRN save verification failed."});return reply(res,201,{success:true,verified:true,grnNo,record:{id:grnRef.id,...saved.data()}});
+   const body=req.body||{};
+   const grnDate=String(body.grnDate||"");
+   const vendorName=validationText(body.vendorName,200);
+   const items=Array.isArray(body.items)?body.items:(body.poRowId?[{poRowId:body.poRowId,receivedQty:body.receivedQty,shrinkageQty:body.shrinkageQty||0}]:[]);
+   if(!vendorName||!/^\d{4}-\d{2}-\d{2}$/.test(grnDate)||items.length<1||items.length>100)return reply(res,400,{error:"Vendor, valid GRN date and 1–100 PO item rows are required."});
+   const normalized=items.map((item:any)=>({poRowId:String(item?.poRowId||""),receivedQty:Number(item?.receivedQty||0),shrinkageQty:Number(item?.shrinkageQty||0)}));
+   const ids=normalized.map((x:any)=>x.poRowId);
+   if(ids.some((id:string)=>!/^[a-zA-Z0-9_-]{10,100}$/.test(id))||new Set(ids).size!==ids.length)return reply(res,400,{error:"Each PO Data row must be valid and unique in a GRN."});
+   if(normalized.some((x:any)=>!Number.isFinite(x.receivedQty)||!Number.isFinite(x.shrinkageQty)||x.receivedQty<0||x.shrinkageQty<0||x.receivedQty+x.shrinkageQty<=0))return reply(res,400,{error:"Receive Qty and Shrinkage Qty must be valid non-negative values; at least one must be greater than zero."});
+   const poCollection=root.doc("poData").collection("records");
+   const poRefs=normalized.map((x:any)=>poCollection.doc(x.poRowId));
+   const sequenceRef=root.doc("grnSequence");
+   let savedGrnNo="";
+   await db.runTransaction(async(tx:any)=>{
+    const sequenceSnap=await tx.get(sequenceRef);
+    const poSnaps=await Promise.all(poRefs.map((ref:any)=>tx.get(ref)));
+    const priorSnaps=await Promise.all(normalized.map((item:any)=>tx.get(grnCollection.where("poRowId","==",item.poRowId))));
+    const poRows=poSnaps.map((snap:any)=>snap.exists?snap.data()||{}:null);
+    if(poRows.some((p:any)=>!p))throw new Error("One or more selected PO Data rows no longer exist. Refresh GRN and try again.");
+    for(let i=0;i<normalized.length;i++){
+     const p=poRows[i];const item=normalized[i];
+     if(String(p.vendorName||"")!==vendorName)throw new Error("Selected PO items must belong to the same vendor.");
+     const consumed=priorSnaps[i].docs.reduce((n:number,d:any)=>n+Number(d.data()?.consumedQty??(Number(d.data()?.receivedQty||0)+Number(d.data()?.shrinkageQty||0))),0);
+     const balance=Math.max(0,Number(p.orderQty||0)-consumed);
+     if(item.receivedQty+item.shrinkageQty>balance+0.000001)throw new Error("PO "+String(p.poNo||"")+" / "+String(p.orderMaterial||"")+": outstanding balance is "+balance+" "+String(p.unit||"")+".");
+    }
+    const nextNumber=Number(sequenceSnap.data()?.lastNumber||0)+1;
+    const now=new Date();const fyStart=now.getUTCMonth()>=3?now.getUTCFullYear():now.getUTCFullYear()-1;
+    const fy=String(fyStart).slice(-2)+"-"+String(fyStart+1).slice(-2);
+    savedGrnNo=fy+"/GR-"+nextNumber;
+    tx.set(sequenceRef,{lastNumber:nextNumber,financialYear:fy,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+    for(let i=0;i<normalized.length;i++){
+     const p=poRows[i];const item=normalized[i];const grnRef=grnCollection.doc();
+     const record:any={
+      grnNo:savedGrnNo,grnDate,chalanNo:validationText(body.chalanNo,100),chalanDate:String(body.chalanDate||""),
+      vendorName,remarks:validationText(body.remarks,2000),invoiceNo:body.invoice?.hasInvoice?validationText(body.invoice.invoiceNo,100):"",
+      invoiceDate:body.invoice?.hasInvoice?String(body.invoice.invoiceDate||""):"",
+      poRowId:item.poRowId,poNo:String(p.poNo||""),purchaseOrderId:String(p.purchaseOrderId||""),
+      styleNo:String(p.styleNo||""),soNo:String(p.soNo||""),poDate:String(p.poDate||""),poType:String(p.poType||""),
+      process:String(p.process||""),orderMaterial:String(p.orderMaterial||""),itemCode:String(p.rawMaterialCode||p.itemCode||""),
+      receivedQty:item.receivedQty,shrinkageQty:item.shrinkageQty,consumedQty:item.receivedQty+item.shrinkageQty,
+      orderedQty:Number(p.orderQty||0),unit:String(p.unit||"PCS"),rate:Number(p.rate||0),
+      cgst:Number(p.cgst||0),sgst:Number(p.sgst||0),igst:Number(p.igst||0),
+      createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid
+     };
+     tx.create(grnRef,record);
+     if(item.receivedQty>0){
+      const stockRef=companyRef.collection("inventoryTransactions").doc();
+      tx.create(stockRef,{itemCode:record.itemCode||("PO-"+record.poNo),itemName:record.orderMaterial,warehouse:String(body.warehouse||"Main Warehouse"),movement:"IN",quantity:item.receivedQty,unit:record.unit,reference:savedGrnNo,notes:"Goods received against "+record.poNo+(item.shrinkageQty>0?"; shrinkage "+item.shrinkageQty:""),createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,sourceModule:"grn",sourceDocumentId:grnRef.id});
+     }
+    }
+   });
+   const savedSnap=await grnCollection.where("grnNo","==",savedGrnNo).get();
+   const savedRecords=savedSnap.docs.map((d:any)=>({id:d.id,...d.data()}));
+   if(savedRecords.length!==normalized.length)return reply(res,500,{error:"GRN write verification failed. Saved line count does not match submitted items."});
+   return reply(res,201,{success:true,verified:true,grnNo:savedGrnNo,records:savedRecords,record:savedRecords[0]});
   }
    if(resource==="reports"){
     const [purchases,sales,production,attendance,leaves,payroll,journals,stock]=await Promise.all([
