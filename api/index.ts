@@ -173,15 +173,15 @@ export default async function handler(req:any,res:any){
    const companyRef=companyPath(companyId);const companySnap=await companyRef.get();
    if(!companySnap.exists||companySnap.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
    const root=companyRef.collection("operations");
-   if(resource==="purchase-register"){
-    if(req.method!=="GET")return reply(res,405,{error:"Purchase Register supports GET only."});
-    const [poSnap,issueSnap]=await Promise.all([
-     root.doc("poData").collection("records").orderBy("timestamp","desc").limit(1000).get(),
-     root.doc("toBeIssueData").collection("records").orderBy("timestamp","desc").limit(1000).get()
-    ]);
-    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
-    return reply(res,200,{poData:rows(poSnap),toBeIssueData:rows(issueSnap)});
-   }
+  if(resource==="purchase-register"){
+   if(req.method!=="GET")return reply(res,405,{error:"Purchase Register supports GET only."});
+   const [poSnap,issueSnap]=await Promise.all([
+    root.doc("poData").collection("records").orderBy("timestamp","desc").limit(1000).get(),
+    root.doc("toBeIssueData").collection("records").orderBy("timestamp","desc").limit(1000).get()
+   ]);
+   const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
+   return reply(res,200,{poData:rows(poSnap),toBeIssueData:rows(issueSnap)});
+  }
    if(resource==="reports"){
     const [purchases,sales,production,attendance,leaves,payroll,journals,stock]=await Promise.all([
      root.doc("purchaseOrders").collection("records").limit(500).get(),root.doc("salesOrders").collection("records").limit(500).get(),
