@@ -177,6 +177,28 @@ export default async function handler(req:any,res:any){
    if(req.method==="DELETE"){if(!["Draft","Pending","Planned"].includes(String(old.data()?.status||"Draft")))return reply(res,409,{error:"Only draft or pending documents can be deleted."});await ref.delete();return reply(res,200,{success:true});}
    return reply(res,405,{error:"Method not allowed."});
   }
+  if(resource==="masters-bulk"){
+   if(req.method!=="POST")return reply(res,405,{error:"Bulk import supports POST only."});
+   const companyId=String(req.body?.companyId||"");const type=String(req.body?.type||"");const rows=req.body?.rows;
+   if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId)||!TYPES.includes(type))return reply(res,400,{error:"Select a valid company and master."});
+   if(!Array.isArray(rows)||rows.length<1||rows.length>100)return reply(res,400,{error:"Send between 1 and 100 rows per batch."});
+   const company=await db.collection("companies").doc(companyId).get();if(!company.exists||company.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
+   const records=db.collection("companies").doc(companyId).collection("masters").doc(type).collection("records");
+   const prepared:any[]=[];const results:any[]=[];const seen=new Set<string>();
+   for(const item of rows){
+    const line=Number(item?.line)||0;const data=payload(item?.data);
+    const code=String(data.code||"").trim();const name=String(data.name||"").trim();
+    if(!code||!name){results.push({line,success:false,error:"Code and Name are required."});continue;}
+    if(seen.has(code)){results.push({line,success:false,error:"Duplicate Code within this uploaded file."});continue;}seen.add(code);
+    try{await validateDependencies(db,companyId,type,data);prepared.push({line,data,code});}
+    catch(e:any){results.push({line,success:false,error:e.message});}
+   }
+   const existing=new Set<string>();
+   for(let i=0;i<prepared.length;i+=30){const part=prepared.slice(i,i+30);if(part.length){const snap=await records.where("code","in",part.map(x=>x.code)).get();for(const d of snap.docs)existing.add(String(d.data()?.code||""));}}
+   const writable=prepared.filter(x=>{if(existing.has(x.code)){results.push({line:x.line,success:false,error:"This code already exists."});return false;}return true;});
+   if(writable.length){const batch=db.batch();for(const item of writable){const ref=records.doc();batch.create(ref,{...item.data,status:item.data.status||"Active",createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,updatedBy:decoded.uid});results.push({line:item.line,success:true,id:ref.id,code:item.code});}await batch.commit();}
+   return reply(res,200,{success:true,processed:rows.length,imported:writable.length,failed:rows.length-writable.length,results:results.sort((a,b)=>a.line-b.line)});
+  }
   if(resource!=="masters")return reply(res,404,{error:"Unknown API resource."});
   const companyId=String(req.query?.companyId||req.body?.companyId||"");const type=String(req.query?.type||req.body?.type||"");
   if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId)||!TYPES.includes(type))return reply(res,400,{error:"Select a valid company and master."});
