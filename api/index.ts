@@ -1,6 +1,4 @@
 import { cert, getApps, initializeApp } from "firebase-admin/app";
-import { getStorage } from "firebase-admin/storage";
-import { randomUUID } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
@@ -39,11 +37,32 @@ export default async function handler(req:any,res:any){
    const contentType=String(req.body?.contentType||"");if(!/^image\/(jpeg|png|webp|gif)$/.test(contentType))return reply(res,400,{error:"Only JPG, PNG, WEBP or GIF photos are allowed."});
    const base64=String(req.body?.base64||"");if(!base64||base64.length>4*1024*1024)return reply(res,400,{error:"Photo must be 3 MB or smaller."});
    const buffer=Buffer.from(base64,"base64");if(!buffer.length||buffer.length>3*1024*1024)return reply(res,400,{error:"Photo must be 3 MB or smaller."});
-   const ext=contentType==="image/jpeg"?"jpg":contentType.split("/")[1];const safeName=String(req.body?.fileName||"photo").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,80);
-   const bucket=getStorage().bucket();const file=bucket.file("companies/"+companyId+"/product-photos/"+randomUUID()+"_"+safeName+"."+ext);
-   await file.save(buffer,{resumable:false,metadata:{contentType,cacheControl:"private, max-age=3600"}});
-   const [url]=await file.getSignedUrl({action:"read",expires:"03-01-2035"});
-   return reply(res,201,{success:true,url,fileName:safeName,storagePath:file.name});
+   const publicKey=String(process.env.IMAGEKIT_PUBLIC_KEY||"").trim();
+   const privateKey=String(process.env.IMAGEKIT_PRIVATE_KEY||"").trim();
+   const endpoint=String(process.env.IMAGEKIT_URL_ENDPOINT||"").trim().replace(/\\/$/,"");
+   if(!publicKey||!privateKey||!endpoint)return reply(res,500,{error:"ImageKit is not configured. Check the three IMAGEKIT environment variables in Vercel."});
+   const ext=contentType==="image/jpeg"?"jpg":contentType.split("/")[1];
+   const rawName=String(req.body?.fileName||"photo").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,80);
+   const baseName=rawName.replace(/\\.[^.]+$/,"")||"photo";
+   const fileName=baseName+"."+ext;
+   const form=new FormData();
+   form.append("file",new Blob([buffer],{type:contentType}),fileName);
+   form.append("fileName",fileName);
+   form.append("folder","/companies/"+companyId+"/product-photos");
+   form.append("useUniqueFileName","true");
+   form.append("isPrivateFile","false");
+   const upload=await fetch("https://upload.imagekit.io/api/v1/files/upload",{
+    method:"POST",
+    headers:{Authorization:"Basic "+Buffer.from(privateKey+":").toString("base64")},
+    body:form
+   });
+   const uploadData:any=await upload.json().catch(()=>({}));
+   if(!upload.ok||!uploadData.url){
+    console.error("ImageKit upload failed",{status:upload.status,message:uploadData.message||uploadData.help||"Unknown ImageKit error"});
+    return reply(res,502,{error:"ImageKit photo upload failed: "+String(uploadData.message||"Please verify the ImageKit API keys and try again.").slice(0,300)});
+   }
+   if(!String(uploadData.url).startsWith(endpoint+"/")&&!String(uploadData.url).startsWith(endpoint+"?"))return reply(res,502,{error:"ImageKit returned an unexpected photo URL. Check IMAGEKIT_URL_ENDPOINT."});
+   return reply(res,201,{success:true,url:uploadData.url,fileName:uploadData.name||fileName,storagePath:uploadData.filePath||"",fileId:uploadData.fileId||""});
   }
   if(resource==="companies"){const snap=await db.collection("companies").where("active","==",true).get();return reply(res,200,{companies:snap.docs.map(d=>({id:d.id,...d.data()}))});}
   if(resource==="inventory"){
