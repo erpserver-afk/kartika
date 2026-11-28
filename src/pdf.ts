@@ -2,8 +2,9 @@ import type { ErpColumn, ErpCompany } from "./erp-standards";
 import { formatErpDateTime } from "./erp-standards";
 const escapeHtml = (value: unknown): string => String(value ?? "—").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] || char));
 export function printErpDocument(args: { title: string; company?: ErpCompany; columns: ErpColumn[]; rows: Record<string, unknown>[]; subtitle?: string; documentNo?: string; footerNote?: string }) {
-  const popup = window.open("", "_blank", "noopener,noreferrer,width=1100,height=800");
+  const popup = window.open("", "_blank", "width=1100,height=800");
   if (!popup) throw new Error("PDF window blocked. Please allow pop-ups and try again.");
+  popup.opener = null;
   const company = args.company || {};
   const header = [company.address, company.gstin ? "GSTIN: " + company.gstin : "", company.phone, company.email].filter(Boolean).join(" · ");
   const columns = args.columns.map((column) => `<th class="align-${column.align || "left"}">${escapeHtml(column.label)}</th>`).join("");
