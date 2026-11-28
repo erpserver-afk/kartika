@@ -35,3 +35,30 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{cursor:not-allo
 .fields label small{font-size:10px;color:var(--erp-muted);font-weight:500}
 .pdf-action{padding:8px 12px;font-size:10px;white-space:nowrap}
 @media print{.sidebar,.topbar,.heading-actions,.dialog-actions,.nav,.profile,.pdf-action{display:none!important}.page{padding:0!important;max-width:none!important}.panel{border:0!important;box-shadow:none!important}.table-scroll{overflow:visible!important}table{width:100%!important;white-space:normal!important}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{font-size:9px!important;padding:5px!important}}
+
+
+/* GRN entry form and register */
+.grn-dialog{width:min(1280px,97vw);max-height:94vh;overflow:auto;padding:24px}
+.grn-dialog>header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
+.grn-dialog>header h2{font:800 23px Manrope;color:#1d2c49;margin:5px 0}
+.grn-dialog .muted-text{margin-top:4px}
+.grn-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px;margin-bottom:18px}
+.grn-form-grid label{display:flex;flex-direction:column;gap:7px;font-size:11px;font-weight:700;color:#4a5870;margin:8px 0}
+.grn-form-grid input,.grn-form-grid select,.grn-form-grid textarea{width:100%;min-height:40px;border:1px solid #dfe4ec;border-radius:8px;padding:9px 11px;background:#fff;color:#26344c;font:inherit}
+.grn-form-grid input:focus,.grn-form-grid select:focus,.grn-form-grid textarea:focus{outline:none;border-color:#a78954;box-shadow:0 0 0 3px #bda16c20}
+.grn-form-grid .grn-wide{grid-column:1/-1}
+.grn-invoice-toggle{display:flex!important;flex-direction:row!important;align-items:center;gap:9px!important;background:#f5f7fb;border:1px solid #e1e6ef;border-radius:8px;padding:10px 12px}
+.grn-invoice-toggle input{width:17px;min-height:17px}
+.grn-items-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;background:#f3f5f9;border:1px solid #e1e6ef;border-radius:10px 10px 0 0}
+.grn-items-heading h3{font:700 14px Manrope;color:#1d2c49;margin:0 0 3px}
+.grn-items-heading p,.grn-items-heading span{font-size:10px;color:#7c8799;margin:0}
+.grn-entry-table{border:1px solid #e1e6ef;border-top:0;border-radius:0 0 10px 10px;max-height:340px;overflow:auto}
+.grn-entry-table table{min-width:1120px}
+.grn-entry-table th{position:sticky;top:0;z-index:1;background:#1d2c49;color:#fff;font-size:9px}
+.grn-entry-table td{font-size:10px;padding:7px 6px}
+.grn-entry-table td input{width:86px;min-height:32px;border:1px solid #d6deea;border-radius:6px;padding:5px;text-align:right}
+.grn-entry-table td input:focus{outline:none;border-color:#a78954;box-shadow:0 0 0 2px #bda16c20}
+.grn-form-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:16px}
+.grn-form-footer>p{font-size:10px;color:#7c8799;max-width:55%;margin:0}
+.grn-form-footer .dialog-actions{display:flex;justify-content:flex-end;gap:10px}
+@media(max-width:700px){.grn-dialog{padding:15px}.grn-form-grid{grid-template-columns:1fr}.grn-form-grid .grn-wide{grid-column:auto}.grn-items-heading,.grn-form-footer{align-items:flex-start;flex-direction:column}.grn-form-footer>p{max-width:none}.grn-form-footer .dialog-actions{width:100%}.grn-form-footer .dialog-actions button{flex:1}}
