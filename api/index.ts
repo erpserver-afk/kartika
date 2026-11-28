@@ -167,7 +167,7 @@ export default async function handler(req:any,res:any){
    payroll:{collection:"payrollRuns",number:"payrollNo",dates:["period"],statuses:["Draft","Approved","Paid","Cancelled"],lines:false},
    accounting:{collection:"journalEntries",number:"journalNo",dates:["date"],statuses:["Draft","Posted","Reversed"],lines:true}
   };
-  if(resource==="documents"||resource==="reports"){
+  if(resource==="documents"||resource==="reports"||resource==="purchase-register"){
    const companyId=String(req.query?.companyId||req.body?.companyId||"");
    if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId))return reply(res,400,{error:"Select a valid company."});
    const companyRef=companyPath(companyId);const companySnap=await companyRef.get();
