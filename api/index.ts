@@ -167,7 +167,7 @@ export default async function handler(req:any,res:any){
    payroll:{collection:"payrollRuns",number:"payrollNo",dates:["period"],statuses:["Draft","Approved","Paid","Cancelled"],lines:false},
    accounting:{collection:"journalEntries",number:"journalNo",dates:["date"],statuses:["Draft","Posted","Reversed"],lines:true}
   };
-  if(resource==="documents"||resource==="reports"||resource==="purchase-register"){
+  if(resource==="documents"||resource==="reports"||resource==="purchase-register"||resource==="grn"){
    const companyId=String(req.query?.companyId||req.body?.companyId||"");
    if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId))return reply(res,400,{error:"Select a valid company."});
    const companyRef=companyPath(companyId);const companySnap=await companyRef.get();
@@ -181,6 +181,19 @@ export default async function handler(req:any,res:any){
    ]);
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
    return reply(res,200,{poData:rows(poSnap),toBeIssueData:rows(issueSnap)});
+  }
+  if(resource==="grn"){
+   const [poSnap,grnSnap]=await Promise.all([root.doc("poData").collection("records").orderBy("timestamp","desc").limit(1000).get(),root.doc("grnData").collection("records").orderBy("createdAt","desc").limit(1000).get()]);
+   const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
+   if(req.method==="GET")return reply(res,200,{poData:rows(poSnap),grnRecords:rows(grnSnap)});
+   if(req.method!=="POST")return reply(res,405,{error:"GRN supports GET and POST only."});
+   const poRowId=String(req.body?.poRowId||"");const receivedQty=Number(req.body?.receivedQty);const grnDate=String(req.body?.grnDate||"");
+   if(!/^[a-zA-Z0-9_-]{10,100}$/.test(poRowId)||!Number.isFinite(receivedQty)||receivedQty<=0||!/^\d{4}-\d{2}-\d{2}$/.test(grnDate))return reply(res,400,{error:"Valid PO Data row, received quantity and GRN date are required."});
+   const poRef=root.doc("poData").collection("records").doc(poRowId);const po=await poRef.get();if(!po.exists)return reply(res,404,{error:"PO Data row not found."});const p=po.data()||{};
+   const prior=await root.doc("grnData").collection("records").where("poRowId","==",poRowId).get();const received=prior.docs.reduce((n:number,d:any)=>n+Number(d.data()?.receivedQty||0),0);const balance=Number(p.orderQty||0)-received;if(receivedQty>balance+0.000001)return reply(res,409,{error:"Received quantity exceeds outstanding PO quantity. Balance: "+Math.max(0,balance)+" "+String(p.unit||"")});
+   const grnRef=root.doc("grnData").collection("records").doc();const countSnap=await root.doc("grnData").collection("records").get();const grnNo="GRN-"+String(countSnap.size+1).padStart(5,"0");const stockRef=companyRef.collection("inventoryTransactions").doc();const batch=db.batch();
+   const grn={grnNo,grnDate,poRowId,poNo:String(p.poNo||""),purchaseOrderId:String(p.purchaseOrderId||""),styleNo:String(p.styleNo||""),soNo:String(p.soNo||""),vendorName:String(p.vendorName||""),orderMaterial:String(p.orderMaterial||""),itemCode:String(p.rawMaterialCode||""),receivedQty,orderedQty:Number(p.orderQty||0),unit:String(p.unit||"PCS"),createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid};
+   batch.create(grnRef,grn);batch.create(stockRef,{itemCode:grn.itemCode||("PO-"+grn.poNo),itemName:grn.orderMaterial,warehouse:"Main Warehouse",movement:"IN",quantity:receivedQty,unit:grn.unit,reference:grnNo,notes:"Goods received against "+grn.poNo,createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,sourceModule:"grn",sourceDocumentId:grnRef.id});await batch.commit();const saved=await grnRef.get();if(!saved.exists)return reply(res,500,{error:"GRN save verification failed."});return reply(res,201,{success:true,verified:true,grnNo,record:{id:grnRef.id,...saved.data()}});
   }
    if(resource==="reports"){
     const [purchases,sales,production,attendance,leaves,payroll,journals,stock]=await Promise.all([
