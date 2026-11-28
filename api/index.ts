@@ -127,7 +127,7 @@ export default async function handler(req:any,res:any){
       if(Math.abs(debit-credit)>0.01)return reply(res,400,{error:"Journal entry is not balanced. Total debit and credit must match."});
       data.totalDebit=debit;data.totalCredit=credit;
      }else{
-      let subtotal=0,taxTotal=0;data.lines=data.lines.map((line:any)=>{const qty=Number(line.qty),rate=Number(line.rate),gstRate=Number(line.gstRate||0);if(!line.itemCode||!line.itemName||!Number.isFinite(qty)||qty<=0||!Number.isFinite(rate)||rate<0||gstRate<0||gstRate>100)throw new Error("Every line needs item code, item name, positive quantity, valid rate and GST rate.");const amount=qty*rate,tax=amount*gstRate/100;subtotal+=amount;taxTotal+=tax;return{itemCode:String(line.itemCode).slice(0,80),itemName:String(line.itemName).slice(0,200),qty,rate,gstRate,amount,tax};});
+      let subtotal=0,taxTotal=0;data.lines=data.lines.map((line:any)=>{const qty=Number(line.qty),rate=Number(line.rate),gstRate=Number(line.gstRate||0);if(!line.itemCode||!line.itemName||!Number.isFinite(qty)||qty<=0||!Number.isFinite(rate)||rate<0||gstRate<0||gstRate>100)throw new Error("Every line needs item code, item name, positive quantity, valid rate and GST rate.");const amount=qty*rate,tax=amount*gstRate/100;subtotal+=amount;taxTotal+=tax;return{itemCode:String(line.itemCode).slice(0,80),itemName:String(line.itemName).slice(0,200),qty,unit:String(line.unit||"PCS").slice(0,30),rate,gstRate,amount,tax};});
       data.subtotal=subtotal;data.taxTotal=taxTotal;data.total=subtotal+taxTotal;
      }
     }
