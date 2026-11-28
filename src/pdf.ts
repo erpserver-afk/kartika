@@ -62,3 +62,55 @@ export function printPurchaseOrderPdf(popup: Window | null, po: any, company: an
   popup.document.close();
   return true;
 }
+
+
+/** Print-ready branded GRN. The caller opens the popup synchronously from the
+ * user's click, then supplies the verified saved GRN header and line items. */
+export function printGRNPdf(popup: Window | null, grn: any, items: any[], company: any = {}) {
+  if (!popup || popup.closed) throw new Error("PDF window is not available. Allow pop-ups and retry.");
+  const esc = (value: unknown) => escapeHtml(value === undefined || value === null || value === "" ? "—" : value);
+  const money = (value: number) => "₹ " + Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const qty = (value: number) => Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dateText = (value: unknown) => {
+    if (!value) return "—";
+    const date = new Date(String(value));
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+  };
+  const rows = Array.isArray(items) ? items : [];
+  let totalReceive = 0, totalShrink = 0, taxable = 0, totalCgst = 0, totalSgst = 0, totalIgst = 0, grand = 0;
+  const body = rows.map((item: any, index: number) => {
+    const receive = Number(item.receive_qty ?? item.receivedQty ?? 0);
+    const shrink = Number(item.shrinkage_qty ?? item.shrinkageQty ?? 0);
+    const rate = Number(item.rate || 0);
+    const base = receive * rate;
+    const cgstPct = Number(item.cgst_pct ?? item.cgst ?? 0);
+    const sgstPct = Number(item.sgst_pct ?? item.sgst ?? 0);
+    const igstPct = Number(item.igst_pct ?? item.igst ?? 0);
+    const cgst = base * cgstPct / 100, sgst = base * sgstPct / 100, igst = base * igstPct / 100;
+    const lineTotal = base + cgst + sgst + igst;
+    totalReceive += receive; totalShrink += shrink; taxable += base;
+    totalCgst += cgst; totalSgst += sgst; totalIgst += igst; grand += lineTotal;
+    return `<tr><td class="c">${index + 1}</td><td class="c">${esc(item.poNo || item.po_no)}</td><td class="c">${esc(item.styleNo || item.style_no)}</td><td>${esc(item.orderMaterial || item.order_material)}</td><td class="r">${qty(receive)}</td><td class="r">${qty(shrink)}</td><td class="c">${esc(item.unit || "PCS")}</td><td class="r">${money(rate)}</td><td class="r">${money(base)}</td><td class="c">${qty(cgstPct)}%</td><td class="c">${qty(sgstPct)}%</td><td class="c">${qty(igstPct)}%</td><td class="r bold">${money(lineTotal)}</td></tr>`;
+  }).join("");
+  const inWords = (value: number) => {
+    const n = Math.round(value);
+    if (!n) return "Zero";
+    const one = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+    const ten = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+    const two = (x: number): string => x < 20 ? one[x] : ten[Math.floor(x / 10)] + (x % 10 ? " " + one[x % 10] : "");
+    const three = (x: number): string => Math.floor(x / 100) ? one[Math.floor(x / 100)] + " Hundred" + (x % 100 ? " " + two(x % 100) : "") : two(x);
+    let x = n, out = "";
+    const groups: Array<[number,string]> = [[10000000,"Crore"],[100000,"Lakh"],[1000,"Thousand"],[1,""]];
+    for (const [base, label] of groups) { const part = Math.floor(x / base); if (part) { out += (out ? " " : "") + (base === 1 ? three(part) : three(part)) + (label ? " " + label : ""); x %= base; } }
+    return out;
+  };
+  const companyName = company.name || "KRATIKA FASHION";
+  const address = company.address || company.registeredAddress || "G1-278, SITAPURA INDUSTRIAL AREA, JAIPUR - 302022";
+  const gstin = company.gstin || company.gstNumber || "";
+  const logo = company.logoUrl || company.logo || "";
+  const logoHtml = /^(https:\/\/|data:image\/)/i.test(String(logo)) ? `<img src="${esc(logo)}" alt="Company Logo">` : "";
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>GRN ${esc(grn.grnNo || grn.grn_no)}</title><style>
+  *{box-sizing:border-box}body{font:10px/1.4 Arial,Helvetica,sans-serif;color:#1d2738;margin:0;background:#fff}.sheet{max-width:1200px;margin:0 auto;border:1px solid #d6dce5}.top{display:flex;justify-content:space-between;align-items:center;gap:18px;background:#1f3864;color:#fff;padding:14px 18px}.brand{font-size:20px;font-weight:800;letter-spacing:.8px}.sub{font-size:9px;opacity:.9;margin-top:3px}.logo img{max-height:48px;max-width:140px;background:#fff;padding:3px;border-radius:3px}.title{text-align:center;font-size:16px;font-weight:800;color:#1f3864;background:#eef2f8;padding:9px;border-bottom:1px solid #d6dce5}.meta{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:12px 16px;border-bottom:1px solid #d6dce5}.section-title{font-weight:800;color:#1f3864;text-transform:uppercase;font-size:9px;margin-bottom:7px;border-bottom:1px solid #d6dce5;padding-bottom:4px}.line{display:flex;gap:8px;margin:4px 0}.label{width:92px;flex-shrink:0;font-weight:700;color:#46536a}.value{flex:1;overflow-wrap:anywhere}.invoice{margin-top:8px;padding:7px;background:#f5f7fb;border:1px solid #e0e5ed}.table-wrap{padding:12px 16px}table{width:100%;border-collapse:collapse;table-layout:auto}th{background:#1f3864;color:white;font-size:8px;text-transform:uppercase;letter-spacing:.3px}th,td{border:1px solid #d4dbe5;padding:6px 5px;vertical-align:middle}td{font-size:8.5px}tbody tr:nth-child(even){background:#f6f8fb}.c{text-align:center}.r{text-align:right}.bold{font-weight:800}.summary{background:#e8edf5!important;font-weight:800}.totals{display:flex;justify-content:flex-end;padding:0 16px 10px}.totals table{width:320px}.totals td{border:0;border-bottom:1px solid #e2e6ed;padding:4px 6px}.grand td{font-size:11px;font-weight:800;color:#1f3864;border-top:2px solid #1f3864}.words,.remarks{padding:8px 16px;border-top:1px solid #e1e5ec;font-size:9px}.words b,.remarks b{display:inline-block;min-width:110px}.footer{display:flex;justify-content:space-between;gap:20px;padding:30px 16px 12px}.sign{width:180px;border-top:1px solid #445;padding-top:5px;text-align:center;font-size:9px}.generated{text-align:center;color:#778196;font-size:8px;align-self:flex-end}@page{size:A4 landscape;margin:9mm}@media print{body{margin:0}.sheet{border:0}.top,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}}
+  </style></head><body><div class="sheet"><div class="top"><div><div class="brand">${esc(companyName)}</div><div class="sub">${esc(address)}</div><div class="sub">${gstin ? "GSTIN: " + esc(gstin) : ""}${company.phone ? " · Phone: " + esc(company.phone) : ""}${company.email ? " · " + esc(company.email) : ""}</div></div><div class="logo">${logoHtml}</div></div><div class="title">GOODS RECEIVED NOTE (GRN)</div><div class="meta"><div><div class="section-title">Vendor Details</div><div class="line"><span class="label">Vendor:</span><span class="value"><b>${esc(grn.vendorName || grn.vendor_name)}</b></span></div><div class="line"><span class="label">Address:</span><span class="value">${esc(grn.vendorAddress || grn.address)}</span></div><div class="line"><span class="label">State:</span><span class="value">${esc(grn.state)}</span></div><div class="line"><span class="label">GST No:</span><span class="value">${esc(grn.vendorGstin || grn.gst)}</span></div><div class="line"><span class="label">Contact:</span><span class="value">${esc(grn.contactPerson || grn.contact_person)} ${grn.contactNo || grn.contact_no ? " / " + esc(grn.contactNo || grn.contact_no) : ""}</span></div><div class="line"><span class="label">Email:</span><span class="value">${esc(grn.emailId || grn.email_id)}</span></div>${grn.invoiceNo || grn.invoice_no ? `<div class="invoice"><div class="line"><span class="label">Invoice No:</span><span class="value">${esc(grn.invoiceNo || grn.invoice_no)}</span></div><div class="line"><span class="label">Invoice Date:</span><span class="value">${esc(dateText(grn.invoiceDate || grn.invoice_date))}</span></div></div>` : ""}</div><div><div class="section-title">GRN Details</div><div class="line"><span class="label">GRN No:</span><span class="value"><b>${esc(grn.grnNo || grn.grn_no)}</b></span></div><div class="line"><span class="label">GRN Date:</span><span class="value">${esc(dateText(grn.grnDate || grn.grn_date))}</span></div><div class="line"><span class="label">Chalan No:</span><span class="value">${esc(grn.chalanNo || grn.dc_no)}</span></div><div class="line"><span class="label">Chalan Date:</span><span class="value">${esc(dateText(grn.chalanDate || grn.dc_date))}</span></div><div class="line"><span class="label">Generated:</span><span class="value">${esc(dateText(new Date().toISOString()))}</span></div></div></div><div class="table-wrap"><table><thead><tr><th>Sr</th><th>PO No</th><th>Style No</th><th>Order Material</th><th>Receive Qty</th><th>Shrinkage Qty</th><th>Unit</th><th>Rate</th><th>Taxable Amount</th><th>CGST %</th><th>SGST %</th><th>IGST %</th><th>Total Value</th></tr></thead><tbody>${body || '<tr><td colspan="13" class="c">No GRN items</td></tr>'}<tr class="summary"><td colspan="4" class="r">GRAND TOTAL</td><td class="r">${qty(totalReceive)}</td><td class="r">${qty(totalShrink)}</td><td colspan="2" class="c">—</td><td class="r">${money(taxable)}</td><td colspan="3" class="c">—</td><td class="r">${money(grand)}</td></tr></tbody></table></div><div class="totals"><table><tr><td>Taxable Amount</td><td class="r">${money(taxable)}</td></tr><tr><td>CGST</td><td class="r">${money(totalCgst)}</td></tr><tr><td>SGST</td><td class="r">${money(totalSgst)}</td></tr><tr><td>IGST</td><td class="r">${money(totalIgst)}</td></tr><tr class="grand"><td>Grand Total</td><td class="r">${money(grand)}</td></tr></table></div><div class="words"><b>Amount in words:</b> Rupees ${esc(inWords(grand))} Only</div><div class="remarks"><b>Remarks:</b> ${esc(grn.remarks || "N/A")}</div><div class="footer"><div class="sign">Prepared Signatory</div><div class="generated">This is a computer-generated document<br>Generated on ${esc(dateText(new Date().toISOString()))}</div><div class="sign">Authorised Signatory</div></div></div><script>window.onload=()=>{window.focus();window.print();};</script></body></html>`;
+  popup.document.open(); popup.document.write(html); popup.document.close();
+}
