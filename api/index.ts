@@ -127,7 +127,7 @@ export default async function handler(req:any,res:any){
       if(Math.abs(debit-credit)>0.01)return reply(res,400,{error:"Journal entry is not balanced. Total debit and credit must match."});
       data.totalDebit=debit;data.totalCredit=credit;
      }else{
-      if(module==="sales"){for(const line of data.lines){const goodId=String(line.finishedGoodId||"");if(!/^[a-zA-Z0-9_-]{10,100}$/.test(goodId))return reply(res,400,{error:"Sales Order item must be selected from Finished Goods Master."});const good=await companyRef.collection("masters").doc("finished-goods").collection("records").doc(goodId).get();if(!good.exists||good.data()?.status==="Inactive")return reply(res,400,{error:"Selected Finished Good is missing or inactive. Refresh and select again."});const g=good.data()||{};if(String(line.itemCode)!==String(g.code)||String(line.itemName)!==String(g.name))return reply(res,400,{error:"Sales Order item details do not match the selected Finished Good."});line.unit=String(g.unit||line.unit||"PCS");}}
+      if(module==="sales"){for(const line of data.lines){const goodId=String(line.finishedGoodId||"");if(!/^[a-zA-Z0-9_-]{10,100}$/.test(goodId))return reply(res,400,{error:"Sales Order item must be selected from Finished Goods Master."});const good=await companyRef.collection("masters").doc("finished-goods").collection("records").doc(goodId).get();if(!good.exists||good.data()?.status==="Inactive")return reply(res,400,{error:"Selected Finished Good is missing or inactive. Refresh and select again."});const g=good.data()||{};if(String(line.itemCode)!==String(g.code)||String(line.itemName)!==String(g.name))return reply(res,400,{error:"Sales Order item details do not match the selected Finished Good."});line.unit=String(g.unitName||g.unit||line.unit||"PCS");}}
       let subtotal=0,taxTotal=0;data.lines=data.lines.map((line:any)=>{const qty=Number(line.qty),rate=Number(line.rate),gstRate=Number(line.gstRate||0);if(!line.itemCode||!line.itemName||!Number.isFinite(qty)||qty<=0||!Number.isFinite(rate)||rate<0||gstRate<0||gstRate>100)throw new Error("Every line needs item code, item name, positive quantity, valid rate and GST rate.");const amount=qty*rate,tax=amount*gstRate/100;subtotal+=amount;taxTotal+=tax;return{...(module==="sales"?{finishedGoodId:String(line.finishedGoodId)}:{}),itemCode:String(line.itemCode).slice(0,80),itemName:String(line.itemName).slice(0,200),qty,unit:String(line.unit||"PCS").slice(0,30),rate,gstRate,amount,tax};});
       data.subtotal=subtotal;data.taxTotal=taxTotal;data.total=subtotal+taxTotal;
      }
@@ -142,7 +142,8 @@ export default async function handler(req:any,res:any){
     data.status=data.status|| (module==="hr-attendance"?"Present":module==="hr-leaves"?"Pending":"Draft");
     if(!config.statuses.includes(data.status))return reply(res,400,{error:"Invalid document status."});
     const ref=collection.doc();await ref.set({...data,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,updatedBy:decoded.uid});
-    return reply(res,201,{record:{id:ref.id,...data}});
+    const persisted=await ref.get();if(!persisted.exists)return reply(res,500,{error:"Firestore write could not be verified. Please retry after checking the document list."});
+    return reply(res,201,{verified:true,record:{id:ref.id,...persisted.data()}});
    }
    const id=String(req.query?.id||req.body?.id||"");if(!/^[a-zA-Z0-9_-]{10,100}$/.test(id))return reply(res,400,{error:"Invalid document ID."});const ref=collection.doc(id);const old=await ref.get();if(!old.exists)return reply(res,404,{error:"Document not found."});
    if(req.method==="PATCH"){
@@ -214,5 +215,5 @@ export default async function handler(req:any,res:any){
    await ref.delete();return reply(res,200,{success:true});}
   const changes=payload(req.body);try{await validateDependencies(db,companyId,type,{...old.data(),...changes});}catch(e:any){return reply(res,400,{error:e.message});}if(changes.code!==undefined&&changes.code!==old.data()?.code){const dupe=await records.where("code","==",changes.code).limit(1).get();if(!dupe.empty)return reply(res,409,{error:"This code already exists."});}if(changes.code!==undefined&&!String(changes.code).trim()||changes.name!==undefined&&!String(changes.name).trim())return reply(res,400,{error:"Code and Name cannot be blank."});
   await ref.update({...changes,updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid});return reply(res,200,{success:true});
- }catch(e:any){console.error("ERP API failure",e);const expired=e?.code==="auth/id-token-expired";return reply(res,500,{error:expired?"Session expired. Sign in again.":"ERP API failed. Verify Firebase Admin configuration and try again."});}
+ }catch(e:any){console.error("ERP API failure",e);const expired=e?.code==="auth/id-token-expired";return reply(res,expired?401:500,{error:expired?"Session expired. Refreshing your session…":"ERP API failed. Verify Firebase Admin configuration and try again."});}
 }
