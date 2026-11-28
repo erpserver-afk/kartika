@@ -202,7 +202,7 @@ async function saveGrnEntry(e:any){
   if(!result.verified||!result.grnNo)throw new Error("GRN save verification failed.");
   const savedRows=result.records||[];
   const header={...grnForm,grnNo:result.grnNo,vendorName:grnVendor,company:companies.find((x:any)=>x.id===companyId)||{}};
-  const pdfItems=items.map((item:any)=>{const po=grnData.poData.find((r:any)=>r.id===item.poRowId)||{};return{...po,receive_qty:item.receivedQty,shrinkage_qty:item.shrinkageQty,rate:Number(po.rate||0),cgst_pct:Number(po.cgst||0),sgst_pct:Number(po.sgst||0),igst_pct:Number(po.igst||0),unit:po.unit||"PCS"};});
+  const pdfItems=items.map((item:any)=>{const po=grnData.poData.find((r:any)=>r.id===item.poRowId)||{};return{...po,receive_qty:item.receivedQty,shrinkage_qty:item.shrinkageQty,rate:Number(po.rate||0),cgst_pct:Number(po.netAmount||0)>0?Number(po.cgst||0)/Number(po.netAmount)*100:0,sgst_pct:Number(po.netAmount||0)>0?Number(po.sgst||0)/Number(po.netAmount)*100:0,igst_pct:Number(po.netAmount||0)>0?Number(po.igst||0)/Number(po.netAmount)*100:0,unit:po.unit||"PCS"};});
   if(popup&&!popup.closed){try{const {printGRNPdf}=await import("./pdf");printGRNPdf(popup,header,pdfItems,companies.find((x:any)=>x.id===companyId)||{});}catch(pdfError:any){popup.close();setNotice("GRN "+result.grnNo+" saved and verified. PDF open nahi ho paya: "+(pdfError?.message||"Please retry."));}}
   else setNotice("GRN "+result.grnNo+" saved and verified. PDF popup blocked—browser pop-ups allow karein.");
   setGrnFormOpen(false);
@@ -217,7 +217,7 @@ function printSavedGrn(grnNo:string){
  if(!rows.length){setDocError("GRN record nahi mila.");return;}
  const first=rows[0];const popup=window.open("","_blank","width=1100,height=850");
  if(!popup){setDocError("PDF popup blocked. Browser mein pop-ups allow karein.");return;}
- import("./pdf").then(({printGRNPdf})=>printGRNPdf(popup,{...first,grnNo,company:companies.find((x:any)=>x.id===companyId)||{}},rows.map((g:any)=>({...g,receive_qty:g.receivedQty,shrinkage_qty:g.shrinkageQty,rate:g.rate,cgst_pct:g.cgst,sgst_pct:g.sgst,igst_pct:g.igst,unit:g.unit})),companies.find((x:any)=>x.id===companyId)||{})).catch((err:any)=>{popup.close();setDocError("PDF generation failed: "+err.message);});
+ import("./pdf").then(({printGRNPdf})=>printGRNPdf(popup,{...first,grnNo,company:companies.find((x:any)=>x.id===companyId)||{}},rows.map((g:any)=>({...g,receive_qty:g.receivedQty,shrinkage_qty:g.shrinkageQty,rate:g.rate,cgst_pct:g.cgstPct??(Number(g.netAmount||0)>0?Number(g.cgst||0)/Number(g.netAmount)*100:0),sgst_pct:g.sgstPct??(Number(g.netAmount||0)>0?Number(g.sgst||0)/Number(g.netAmount)*100:0),igst_pct:g.igstPct??(Number(g.netAmount||0)>0?Number(g.igst||0)/Number(g.netAmount)*100:0),unit:g.unit})),companies.find((x:any)=>x.id===companyId)||{})).catch((err:any)=>{popup.close();setDocError("PDF generation failed: "+err.message);});
 }
 async function changeDocStatus(row:any,status:string){setModuleBusy(true);setDocError("");try{await callApi(token,{resource:"documents",companyId,module:activeModule,id:row.id},"PATCH",{status,producedQty:row.plannedQty});setNotice("Status updated to "+status+".");await loadModuleRecords();}catch(e:any){setDocError(e.message);}finally{setModuleBusy(false);}}
 async function saveSettings(e:any){e.preventDefault();setModuleBusy(true);setError("");try{await callApi(token,{resource:"settings"},"PATCH",{companyId,...settingsCompany,...settingsData});setNotice("Company settings updated.");await loadSettings();}catch(e:any){setError(e.message);}finally{setModuleBusy(false);}}
