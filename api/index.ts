@@ -1,4 +1,6 @@
 import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getStorage } from "firebase-admin/storage";
+import { randomUUID } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
@@ -30,6 +32,19 @@ export default async function handler(req:any,res:any){
   const {auth,db}=services();const h=String(req.headers.authorization||"");if(!h.startsWith("Bearer "))return reply(res,401,{error:"Please sign in again."});
   const decoded=await auth.verifyIdToken(h.slice(7));const user=await db.collection("users").doc(decoded.uid).get();const profile=user.data()||{};
   if(!user.exists||profile.role!=="super_admin"||profile.active!==true)return reply(res,403,{error:"Active Super Admin profile is required."});
+  if(resource==="product-photo"){
+   if(req.method!=="POST")return reply(res,405,{error:"Photo upload supports POST only."});
+   const companyId=String(req.body?.companyId||req.query?.companyId||"");if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId))return reply(res,400,{error:"Select a valid company."});
+   const company=await db.collection("companies").doc(companyId).get();if(!company.exists||company.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
+   const contentType=String(req.body?.contentType||"");if(!/^image\/(jpeg|png|webp|gif)$/.test(contentType))return reply(res,400,{error:"Only JPG, PNG, WEBP or GIF photos are allowed."});
+   const base64=String(req.body?.base64||"");if(!base64||base64.length>4*1024*1024)return reply(res,400,{error:"Photo must be 3 MB or smaller."});
+   const buffer=Buffer.from(base64,"base64");if(!buffer.length||buffer.length>3*1024*1024)return reply(res,400,{error:"Photo must be 3 MB or smaller."});
+   const ext=contentType==="image/jpeg"?"jpg":contentType.split("/")[1];const safeName=String(req.body?.fileName||"photo").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,80);
+   const bucket=getStorage().bucket("kratika-fashion-group-erp.firebasestorage.app");const file=bucket.file("companies/"+companyId+"/product-photos/"+randomUUID()+"_"+safeName+"."+ext);
+   await file.save(buffer,{resumable:false,metadata:{contentType,cacheControl:"private, max-age=3600"}});
+   const [url]=await file.getSignedUrl({action:"read",expires:"03-01-2035"});
+   return reply(res,201,{success:true,url,fileName:safeName,storagePath:file.name});
+  }
   if(resource==="companies"){const snap=await db.collection("companies").where("active","==",true).get();return reply(res,200,{companies:snap.docs.map(d=>({id:d.id,...d.data()}))});}
   if(resource==="inventory"){
    const inventoryCompanyId=String(req.query?.companyId||req.body?.companyId||"");if(!/^[a-zA-Z0-9_-]{2,100}$/.test(inventoryCompanyId))return reply(res,400,{error:"Select a valid company."});const inventoryCompany=await db.collection("companies").doc(inventoryCompanyId).get();if(!inventoryCompany.exists||inventoryCompany.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
@@ -128,7 +143,7 @@ export default async function handler(req:any,res:any){
       data.totalDebit=debit;data.totalCredit=credit;
      }else{
       
-      let subtotal=0,taxTotal=0;data.lines=data.lines.map((line:any)=>{const qty=Number(line.qty),rate=Number(line.rate),gstRate=Number(line.gstRate||0);if(!line.itemCode||!line.itemName||!Number.isFinite(qty)||qty<=0||!Number.isFinite(rate)||rate<0||gstRate<0||gstRate>100)throw new Error("Every line needs item code, item name, positive quantity, valid rate and GST rate.");const amount=qty*rate,tax=amount*gstRate/100;subtotal+=amount;taxTotal+=tax;return{...(module==="sales"?{stylesNo:String(line.stylesNo||line.itemCode).slice(0,80),productDescription:String(line.productDescription||line.itemName).slice(0,200),size:String(line.size||"").slice(0,80)}:{}),itemCode:String(line.itemCode).slice(0,80),itemName:String(line.itemName).slice(0,200),qty,unit:String(line.unit||"PCS").slice(0,30),rate,gstRate,amount,tax};});
+      let subtotal=0,taxTotal=0;data.lines=data.lines.map((line:any)=>{const qty=Number(line.qty),rate=Number(line.rate),gstRate=Number(line.gstRate||0);if(!line.itemCode||!line.itemName||!Number.isFinite(qty)||qty<=0||!Number.isFinite(rate)||rate<0||gstRate<0||gstRate>100)throw new Error("Every line needs item code, item name, positive quantity, valid rate and GST rate.");const amount=qty*rate,tax=amount*gstRate/100;subtotal+=amount;taxTotal+=tax;return{...(module==="sales"?{stylesNo:String(line.stylesNo||line.itemCode).slice(0,80),productDescription:String(line.productDescription||line.itemName).slice(0,200),sizeId:String(line.sizeId||"").slice(0,120),sizeName:String(line.sizeName||"").slice(0,80),unitId:String(line.unitId||"").slice(0,120),unitName:String(line.unitName||line.unit||"").slice(0,80),photoUrl:String(line.photoUrl||"").slice(0,3000),photoFileName:String(line.photoFileName||"").slice(0,200)}:{}),itemCode:String(line.itemCode).slice(0,80),itemName:String(line.itemName).slice(0,200),qty,unit:String(line.unit||"PCS").slice(0,30),rate,gstRate,amount,tax};});
       data.subtotal=subtotal;data.taxTotal=taxTotal;data.total=subtotal+taxTotal;
      }
     }
