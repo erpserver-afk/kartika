@@ -39,11 +39,11 @@ export default async function handler(req:any,res:any){
    const buffer=Buffer.from(base64,"base64");if(!buffer.length||buffer.length>3*1024*1024)return reply(res,400,{error:"Photo must be 3 MB or smaller."});
    const publicKey=String(process.env.IMAGEKIT_PUBLIC_KEY||"").trim();
    const privateKey=String(process.env.IMAGEKIT_PRIVATE_KEY||"").trim();
-   const endpoint=String(process.env.IMAGEKIT_URL_ENDPOINT||"").trim().replace(/\\/$/,"");
+   const endpoint=String(process.env.IMAGEKIT_URL_ENDPOINT||"").trim().replace(/\/$/,"");
    if(!publicKey||!privateKey||!endpoint)return reply(res,500,{error:"ImageKit is not configured. Check the three IMAGEKIT environment variables in Vercel."});
    const ext=contentType==="image/jpeg"?"jpg":contentType.split("/")[1];
    const rawName=String(req.body?.fileName||"photo").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,80);
-   const baseName=rawName.replace(/\\.[^.]+$/,"")||"photo";
+   const baseName=rawName.replace(/\.[^.]+$/,"")||"photo";
    const fileName=baseName+"."+ext;
    const form=new FormData();
    form.append("file",new Blob([buffer],{type:contentType}),fileName);
