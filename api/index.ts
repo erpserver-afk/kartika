@@ -243,10 +243,18 @@ export default async function handler(req:any,res:any){
      }
     }
    });
-   const savedSnap=await grnCollection.where("grnNo","==",savedGrnNo).get();
+   const [savedSnap,stockSnap]=await Promise.all([
+    grnCollection.where("grnNo","==",savedGrnNo).get(),
+    companyRef.collection("inventoryTransactions").where("reference","==",savedGrnNo).get()
+   ]);
    const savedRecords=savedSnap.docs.map((d:any)=>({id:d.id,...d.data()}));
    if(savedRecords.length!==normalized.length)return reply(res,500,{error:"GRN write verification failed. Saved line count does not match submitted items."});
-   return reply(res,201,{success:true,verified:true,grnNo:savedGrnNo,records:savedRecords,record:savedRecords[0]});
+   const expectedStockLines=normalized.filter((x:any)=>x.receivedQty>0).length;
+   const expectedStockQty=normalized.reduce((n:number,x:any)=>n+x.receivedQty,0);
+   const stockRecords=stockSnap.docs.map((d:any)=>d.data()).filter((x:any)=>x.movement==="IN"&&x.sourceModule==="grn");
+   const actualStockQty=stockRecords.reduce((n:number,x:any)=>n+Number(x.quantity||0),0);
+   const inventoryVerified=stockRecords.length===expectedStockLines&&Math.abs(actualStockQty-expectedStockQty)<0.000001;
+   return reply(res,201,{success:true,verified:true,inventoryVerified,inventoryVerification:{expectedLines:expectedStockLines,actualLines:stockRecords.length,expectedQty:expectedStockQty,actualQty:actualStockQty},grnNo:savedGrnNo,records:savedRecords,record:savedRecords[0]});
   }
    if(resource==="reports"){
     const [purchases,sales,production,attendance,leaves,payroll,journals,stock]=await Promise.all([
