@@ -19,3 +19,6 @@
 .search-select-options button:hover{background:#f0f4fa}
 .search-select-empty{padding:10px;color:#8b95a5;font-size:12px}
 .order-lines .search-select{min-width:110px}
+
+
+.search-multi{position:relative;min-width:0}.search-multi-input{min-height:42px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 8px;border:1px solid var(--line,#d7deea);border-radius:9px;background:#fff;cursor:text}.search-multi-input input{flex:1;min-width:110px;border:0!important;outline:0!important;box-shadow:none!important;padding:5px!important}.search-multi-chip{display:inline-flex;align-items:center;gap:5px;background:#edf2fb;color:#263c63;border-radius:6px;padding:4px 7px;font-size:12px}.search-multi-chip button{border:0;background:transparent;color:inherit;padding:0 2px;cursor:pointer}.search-multi-options{max-height:250px}.search-multi-options button.selected{background:#edf2fb;color:#203b68}.search-multi-options button span{display:inline-block;width:18px}.search-multi-options .search-multi-done{position:sticky;bottom:0;justify-content:center;background:#f6f8fc;border-top:1px solid #e4e9f1;font-weight:600}
