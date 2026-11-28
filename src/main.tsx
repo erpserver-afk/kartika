@@ -205,6 +205,7 @@ async function saveGrnEntry(e:any){
   const pdfItems=items.map((item:any)=>{const po=grnData.poData.find((r:any)=>r.id===item.poRowId)||{};return{...po,receive_qty:item.receivedQty,shrinkage_qty:item.shrinkageQty,rate:Number(po.rate||0),cgst_pct:Number(po.netAmount||0)>0?Number(po.cgst||0)/Number(po.netAmount)*100:0,sgst_pct:Number(po.netAmount||0)>0?Number(po.sgst||0)/Number(po.netAmount)*100:0,igst_pct:Number(po.netAmount||0)>0?Number(po.igst||0)/Number(po.netAmount)*100:0,unit:po.unit||"PCS"};});
   if(popup&&!popup.closed){try{const {printGRNPdf}=await import("./pdf");printGRNPdf(popup,header,pdfItems,companies.find((x:any)=>x.id===companyId)||{});}catch(pdfError:any){popup.close();setNotice("GRN "+result.grnNo+" saved and verified. PDF open nahi ho paya: "+(pdfError?.message||"Please retry."));}}
   else setNotice("GRN "+result.grnNo+" saved and verified. PDF popup blocked—browser pop-ups allow karein.");
+  setNotice(result.inventoryVerified?"GRN "+result.grnNo+" saved. Firestore lines and Inventory Stock In verified.": "GRN "+result.grnNo+" saved, but Inventory Stock In read-back did not match. Please check Inventory ledger before retrying.");
   setGrnFormOpen(false);
   await loadModuleRecords();
   await loadInventory();
