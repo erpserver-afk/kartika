@@ -1,6 +1,7 @@
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { validateBusinessDocument } from "./standards";
 
 const TYPES=["items","product-categories","product-groups","brands","units","sizes","colours","raw-materials","finished-goods","warehouses","storage-locations","stock-reasons","suppliers","customers","transporters","job-workers","agents","bom","machines","work-centres","operations","processes","production-routes","quality-parameters","defect-types","employees","departments","designations","shifts","branches","accounts","tax-rates","payment-terms","cost-centres","expense-categories"];
 const FIELDS=new Set(["code","name","description","parentCategory","phone","email","gstin","address","status","unit","category","hsn","gstRate","size","colour","branch","paymentTerms","creditLimit","symbol","decimalPrecision","contactName","joiningDate","department","designation","notes","rate","openingStock","reorderLevel","machineType","capacity","process","sequence","accountType","accountGroup","taxType","effectiveFrom","warehouse","categoryId","unitId","groupId","brandId","sizeId","colourId","itemId","warehouseId","departmentId","designationId","categoryName","unitName","groupName","brandName","sizeName","colourName","itemName","warehouseName","departmentName","designationName"]);
@@ -173,6 +174,7 @@ export default async function handler(req:any,res:any){
     if(module==="hr-attendance"&&(!data.employeeCode||!data.date))return reply(res,400,{error:"Employee code and attendance date are required."});
     if(module==="hr-leaves"&&(!data.employeeCode||!data.fromDate||!data.toDate||Number(data.days)<=0))return reply(res,400,{error:"Employee, leave dates and positive leave days are required."});
     if(module==="manufacturing"&&(!data.productCode||!data.productName))return reply(res,400,{error:"Finished product code and name are required."});
+    const validation=validateBusinessDocument(module,data);if(!validation.valid)return reply(res,400,{error:validation.errors.join(" ")});Object.assign(data,validation.value);
     data.status=data.status|| (module==="hr-attendance"?"Present":module==="hr-leaves"?"Pending":"Draft");
     if(!config.statuses.includes(data.status))return reply(res,400,{error:"Invalid document status."});
     const ref=collection.doc();await ref.set({...data,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,updatedBy:decoded.uid});
