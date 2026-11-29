@@ -203,7 +203,7 @@ function selectIssuePo(poNo:string){
 async function saveIssueChalan(e:any){
  e.preventDefault();setModuleBusy(true);setDocError("");
  try{
-  const items=(issueForm.items||[]).flatMap((x:any)=> (x.rollDetails||[]).filter((r:any)=>Number(r.qty)>0).map((r:any)=>({toBeIssueRowId:x.issueRowId,rollNo:r.rollNo,unit:r.unit||x.unit,qty:Number(r.qty),remarks:r.remarks})));
+  const items=(issueForm.items||[]).flatMap((x:any)=> (x.rollDetails||[]).filter((r:any)=>Number(r.qty)>0).map((r:any)=>({toBeIssueRowId:x.issueRowId,rollNo:r.rollNo,unit:r.unit||x.unit,qty:Number(r.qty),remarks:r.remarks,fold:x.fold||""})));
   if(!issueForm.poNo||!items.length)throw new Error("PO No select karein aur kam se kam ek roll quantity enter karein.");
   if(items.some((x:any)=>!x.rollNo||!x.unit||x.qty<=0))throw new Error("Har roll ke liye Roll No, Unit aur Qty required hai.");
   const result=await callApi(token,{resource:"issue-chalan",companyId},"POST",{...issueForm,items});
