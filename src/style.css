@@ -122,3 +122,16 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{cursor:not-allo
 .issue-form-footer .dialog-actions{display:flex;justify-content:flex-end;gap:9px}
 @media(max-width:800px){.issue-dialog{max-height:96vh}.issue-info-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding-left:18px;padding-right:18px}.issue-dialog-head{padding:20px}.issue-step-title{padding-left:18px;padding-right:18px}.issue-material-list{padding-left:18px;padding-right:18px}.issue-qty-grid{grid-template-columns:1fr 1fr}.issue-form-footer{padding:13px 18px;align-items:stretch;flex-direction:column}.issue-form-footer .dialog-actions{width:100%}.issue-form-footer .dialog-actions button{flex:1}}
 @media(max-width:480px){.issue-info-grid{grid-template-columns:1fr}.issue-info-grid .issue-address{grid-column:auto}.issue-material-head{align-items:flex-start;flex-direction:column}.issue-style-select{width:100%}.issue-qty-grid{grid-template-columns:1fr 1fr}.issue-validation-note{align-items:flex-start;line-height:1.5}}
+
+/* Issue Chalan register: content-driven, responsive column sizing */
+.issue-chalan-register{width:100%;max-width:100%;overflow-x:auto;overflow-y:visible}
+.issue-chalan-register table{width:100%;min-width:0;table-layout:auto;border-collapse:separate;border-spacing:0}
+.issue-chalan-register th,.issue-chalan-register td{width:auto;white-space:normal;overflow-wrap:anywhere;word-break:normal;vertical-align:middle}
+.issue-chalan-register th{white-space:normal;min-width:max-content;line-height:1.35}
+.issue-chalan-register td{min-width:0;max-width:260px;line-height:1.45}
+.issue-chalan-register th:nth-child(1),.issue-chalan-register td:nth-child(1){min-width:118px}
+.issue-chalan-register th:nth-child(2),.issue-chalan-register td:nth-child(2),.issue-chalan-register th:nth-child(3),.issue-chalan-register td:nth-child(3){min-width:86px}
+.issue-chalan-register th:nth-child(8),.issue-chalan-register td:nth-child(8),.issue-chalan-register th:nth-child(9),.issue-chalan-register td:nth-child(9),.issue-chalan-register th:nth-child(10),.issue-chalan-register td:nth-child(10){min-width:58px;text-align:right}
+.issue-chalan-register th:last-child,.issue-chalan-register td:last-child{min-width:116px;white-space:nowrap}
+.issue-chalan-register td:nth-child(7){min-width:120px;max-width:230px}
+@media(max-width:900px){.issue-chalan-register table{min-width:760px}.issue-chalan-register th,.issue-chalan-register td{font-size:10px}}
