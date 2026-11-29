@@ -135,3 +135,29 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{cursor:not-allo
 .issue-chalan-register th:last-child,.issue-chalan-register td:last-child{min-width:116px;white-space:nowrap}
 .issue-chalan-register td:nth-child(7){min-width:120px;max-width:230px}
 @media(max-width:900px){.issue-chalan-register table{min-width:760px}.issue-chalan-register th,.issue-chalan-register td{font-size:10px}}
+
+/* Issue Chalan register: content-aware columns and responsive form width */
+.issue-chalan-register{width:100%;max-width:100%;overflow-x:auto;overflow-y:visible}
+.issue-chalan-register table{width:100%;min-width:1180px;table-layout:auto;border-collapse:separate;border-spacing:0}
+.issue-chalan-register th,.issue-chalan-register td{width:auto;white-space:normal;overflow-wrap:anywhere;word-break:normal;vertical-align:middle}
+.issue-chalan-register th{min-width:max-content}
+.issue-chalan-register td:nth-child(1){min-width:145px;white-space:nowrap}
+.issue-chalan-register td:nth-child(2),.issue-chalan-register td:nth-child(3),.issue-chalan-register td:nth-child(4){min-width:105px}
+.issue-chalan-register td:nth-child(5),.issue-chalan-register td:nth-child(6){min-width:125px}
+.issue-chalan-register td:nth-child(7){min-width:190px;max-width:360px}
+.issue-chalan-register td:nth-child(8),.issue-chalan-register td:nth-child(9),.issue-chalan-register td:nth-child(10){min-width:85px}
+.issue-chalan-register td:nth-child(11){min-width:130px}
+.issue-chalan-register td:nth-child(12){min-width:125px;white-space:nowrap}
+.issue-dialog{width:min(1400px,98vw);max-width:98vw}
+.issue-info-grid{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.issue-info-grid .issue-address{grid-column:span 2}
+.issue-material-list{width:100%}
+.issue-material-card{min-width:0}
+.issue-roll-table{max-width:100%}
+@media(max-width:700px){
+ .issue-overlay{padding:6px}
+ .issue-dialog{width:100%;max-width:100%;max-height:98vh;border-radius:12px}
+ .issue-info-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+ .issue-info-grid .issue-address{grid-column:1/-1}
+ .issue-chalan-register table{min-width:1150px}
+}
