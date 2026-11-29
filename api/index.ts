@@ -167,7 +167,7 @@ export default async function handler(req:any,res:any){
    payroll:{collection:"payrollRuns",number:"payrollNo",dates:["period"],statuses:["Draft","Approved","Paid","Cancelled"],lines:false},
    accounting:{collection:"journalEntries",number:"journalNo",dates:["date"],statuses:["Draft","Posted","Reversed"],lines:true}
   };
-  if(resource==="documents"||resource==="reports"||resource==="purchase-register"||resource==="grn"){
+  if(resource==="documents"||resource==="reports"||resource==="purchase-register"||resource==="grn"||resource==="issue-chalan"){
    const companyId=String(req.query?.companyId||req.body?.companyId||"");
    if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId))return reply(res,400,{error:"Select a valid company."});
    const companyRef=companyPath(companyId);const companySnap=await companyRef.get();
@@ -204,12 +204,11 @@ export default async function handler(req:any,res:any){
    const sequenceRef=root.doc("issueChalanSequence");let challanNo="";
    await db.runTransaction(async(tx:any)=>{
     const seq=await tx.get(sequenceRef);
-    const poRefs=[...new Set(normalized.map((x:any)=>x.toBeIssueRowId))].map((id:string)=>root.doc("toBeIssueData").collection("records").doc(id));
+    const poRefs=Array.from(new Set<string>(normalized.map((x:any)=>String(x.toBeIssueRowId)))).map((id:string)=>root.doc("toBeIssueData").collection("records").doc(id));
     const poSnaps=await Promise.all(poRefs.map((r:any)=>tx.get(r)));
     const existing=await tx.get(issueCollection);
-    const stockQueries=await Promise.all(normalized.map((x:any)=>tx.get(companyRef.collection("inventoryTransactions").where("itemName","==",pendingRows.find((p:any)=>p.id===x.toBeIssueRowId)?.inputMaterial||"").where("unit","==",x.unit))));
     const poMap=new Map(poSnaps.map((snap:any)=>[snap.id,snap.exists?snap.data():null]));
-    for(const id of new Set(normalized.map((x:any)=>x.toBeIssueRowId))){const p:any=poMap.get(id);if(!p||String(p.poNo||"")!==poNo||String(p.vendorName||"")!==supplierName)throw new Error("Selected PO material does not match this supplier / PO. Refresh and select again.");}
+    for(const id of new Set<string>(normalized.map((x:any)=>String(x.toBeIssueRowId)))){const p:any=poMap.get(id);if(!p||String(p.poNo||"")!==poNo||String(p.vendorName||"")!==supplierName)throw new Error("Selected PO material does not match this supplier / PO. Refresh and select again.");}
     const prior=existing.docs.map((d:any)=>d.data());
     for(const id of new Set(normalized.map((x:any)=>x.toBeIssueRowId))){const p:any=poMap.get(id);const issued=prior.filter((x:any)=>x.toBeIssueRowId===id).reduce((n:number,x:any)=>n+Number(x.issueQty||0),0);const requested=normalized.filter((x:any)=>x.toBeIssueRowId===id).reduce((n:number,x:any)=>n+x.qty,0);if(issued+requested>Number(p.toBeIssueQty||0)+0.000001)throw new Error("PO "+poNo+" / "+String(p.inputMaterial||"material")+" pending issue balance is "+Math.max(0,Number(p.toBeIssueQty||0)-issued)+" "+String(p.unit||"")+".");}
     for(let i=0;i<normalized.length;i++){const p:any=poMap.get(normalized[i].toBeIssueRowId);const key=String(p.inputMaterial||"").trim().toLowerCase();const inv=stockBalances.get([key,String(normalized[i].unit).trim().toLowerCase()].join("::"));const available=Number(inv?.onHand||0);const requested=normalized.filter((x:any)=>x.toBeIssueRowId===normalized[i].toBeIssueRowId).reduce((n:number,x:any)=>n+x.qty,0);if(!inv||available+0.000001<requested)throw new Error("Inventory shortage for "+String(p.inputMaterial||"item")+". Available: "+available+" "+normalized[i].unit+".");}
