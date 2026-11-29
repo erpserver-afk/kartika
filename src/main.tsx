@@ -203,8 +203,11 @@ function selectIssuePo(poNo:string){
 async function saveIssueChalan(e:any){
  e.preventDefault();setModuleBusy(true);setDocError("");
  try{
+  if(!String(issueForm.date||"").trim())throw new Error("Date required hai.");
+  if(!String(issueForm.poNo||"").trim())throw new Error("PO No select karna required hai.");
+  if(!String(issueForm.supplierName||"").trim())throw new Error("Supplier required hai.");
   const selectedLines=(issueForm.items||[]).filter((x:any)=>Number(x.issueQty)>0);
-  if(!issueForm.poNo||!selectedLines.length)throw new Error("PO No select karein aur Issue Qty manually enter karein.");
+  if(!selectedLines.length)throw new Error("At least one roll detail aur uski Issue Qty enter karna required hai.");
   for(const line of selectedLines){
    const inv=issueChalanData.inventoryBalances.find((x:any)=>String(x.itemName||"").trim().toLowerCase()===String(line.inputMaterial||"").trim().toLowerCase()&&String(x.unit||"").trim().toLowerCase()===String(line.unit||"").trim().toLowerCase());
    const pending=Number(line.pendingIssueQty||0),available=Number(inv?.onHand||0),maxAllowed=Math.min(pending,available),manualQty=Number(line.issueQty||0);
