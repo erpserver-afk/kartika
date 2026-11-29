@@ -161,3 +161,23 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{cursor:not-allo
  .issue-info-grid .issue-address{grid-column:1/-1}
  .issue-chalan-register table{min-width:1150px}
 }
+
+/* Item details table layout in New Issue Chalan */
+.issue-material-table-wrap{width:100%;overflow-x:auto;border:1px solid #e1e7ef;border-radius:12px;background:#fff}
+.issue-material-table{width:100%;min-width:1050px;border-collapse:separate;border-spacing:0;table-layout:auto}
+.issue-material-table>thead th{padding:12px 10px;background:#eef2f7;color:#65738a;text-align:left;font-size:9px;font-weight:800;letter-spacing:.45px;white-space:normal}
+.issue-material-table>thead th small{display:block;color:#a17d46;font-size:8px;margin-top:3px}
+.issue-material-table>tbody>tr:not(.issue-roll-detail-row)>td{padding:11px 10px;border-bottom:1px solid #edf0f5;color:#35465f;font-size:11px;vertical-align:middle}
+.issue-material-table>tbody>tr:not(.issue-roll-detail-row)>td:first-child{color:#8793a4;font-weight:800}
+.issue-material-table>tbody>tr:not(.issue-roll-detail-row)>td:nth-child(3){min-width:190px;max-width:310px;overflow-wrap:anywhere}
+.issue-material-table>tbody>tr:not(.issue-roll-detail-row)>td input,.issue-material-table>tbody>tr:not(.issue-roll-detail-row)>td select{width:100%;min-width:85px;height:35px;padding:0 8px;border:1px solid #dce3ed;border-radius:7px;background:#fff;color:#263952;font-size:10px}
+.issue-material-table>tbody>tr:not(.issue-roll-detail-row)>td:nth-child(5) input{min-width:105px;border-color:#afc3dc;background:#f7faff;font-weight:750}
+.issue-material-table .issue-max-hint{display:block;margin-top:4px;color:#8290a2;font-size:8px;white-space:nowrap}
+.issue-material-table .issue-roll-detail-row>td{padding:0 10px 13px;background:#fafbfd;border-bottom:1px solid #e7ecf2}
+.issue-roll-inline{padding:11px 12px;border-left:3px solid #c7d5e6;background:#f6f8fb;border-radius:0 0 8px 8px}
+.issue-roll-inline-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.issue-roll-inline-head b{display:block;font-size:10px;color:#34465f}
+.issue-roll-inline-head small{display:block;margin-top:3px;color:#8290a2;font-size:9px}
+.issue-roll-inline .issue-roll-table{padding:0;overflow-x:auto}
+.issue-roll-inline .issue-roll-table table{min-width:570px}
+@media(max-width:700px){.issue-material-table{min-width:1000px}.issue-material-table-wrap{border-radius:9px}.issue-material-table>thead th,.issue-material-table>tbody>tr:not(.issue-roll-detail-row)>td{padding:9px 7px}}
