@@ -219,7 +219,7 @@ async function saveGrnEntry(e:any){
   if(grnForm.hasInvoice&&!String(grnForm.invoiceNo||"").trim())throw new Error("Invoice Number enter karein ya invoice checkbox uncheck karein.");
   if(!window.confirm("Submit GRN for "+grnVendor+" with "+items.length+" item(s)?")){if(popup&&!popup.closed)popup.close();return;}
   const result=await callApi(token,{resource:"grn",companyId},"POST",{vendorName:grnVendor,grnDate:grnForm.grnDate,chalanNo:grnForm.chalanNo,chalanDate:grnForm.chalanDate,remarks:grnForm.remarks,invoice:{hasInvoice:grnForm.hasInvoice,invoiceNo:grnForm.invoiceNo,invoiceDate:grnForm.invoiceDate},items});
-  if(!result.verified||!result.grnNo)throw new Error("GRN save verification failed.");
+  if(!result.grnNo)throw new Error("GRN save response did not include a GRN number.");if(!result.verified||!result.inventoryVerified)throw new Error("GRN "+result.grnNo+" saved, but Inventory Stock In verification did not pass. Please do not submit again; refresh GRN and check Inventory.");
   const savedRows=result.records||[];
   const header={...grnForm,grnNo:result.grnNo,vendorName:grnVendor,company:companies.find((x:any)=>x.id===companyId)||{}};
   const pdfItems=items.map((item:any)=>{const po=grnData.poData.find((r:any)=>r.id===item.poRowId)||{};return{...po,receive_qty:item.receivedQty,shrinkage_qty:item.shrinkageQty,rate:Number(po.rate||0),cgst_pct:Number(po.netAmount||0)>0?Number(po.cgst||0)/Number(po.netAmount)*100:0,sgst_pct:Number(po.netAmount||0)>0?Number(po.sgst||0)/Number(po.netAmount)*100:0,igst_pct:Number(po.netAmount||0)>0?Number(po.igst||0)/Number(po.netAmount)*100:0,unit:po.unit||"PCS"};});
