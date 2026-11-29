@@ -220,8 +220,8 @@ export default async function handler(req:any,res:any){
     const nextNumber=Number(sequenceSnap.data()?.lastNumber||0)+1;
     const now=new Date();const fyStart=now.getUTCMonth()>=3?now.getUTCFullYear():now.getUTCFullYear()-1;
     const fy=String(fyStart).slice(-2)+"-"+String(fyStart+1).slice(-2);
-    savedGrnNo=fy+"/GR-"+nextNumber;
-    tx.set(sequenceRef,{lastNumber:nextNumber,financialYear:fy,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+    savedGrnNo=body.testMode===true?fy+"/GRN-TEST-"+Date.now():fy+"/GR-"+nextNumber;
+    if(body.testMode!==true)tx.set(sequenceRef,{lastNumber:nextNumber,financialYear:fy,updatedAt:FieldValue.serverTimestamp()},{merge:true});
     for(let i=0;i<normalized.length;i++){
      const p=poRows[i];const item=normalized[i];const grnRef=grnCollection.doc();
      const record:any={
@@ -254,7 +254,20 @@ export default async function handler(req:any,res:any){
    const stockRecords=stockSnap.docs.map((d:any)=>d.data()).filter((x:any)=>x.movement==="IN"&&x.sourceModule==="grn");
    const actualStockQty=stockRecords.reduce((n:number,x:any)=>n+Number(x.quantity||0),0);
    const inventoryVerified=stockRecords.length===expectedStockLines&&Math.abs(actualStockQty-expectedStockQty)<0.000001;
-   return reply(res,201,{success:true,verified:true,inventoryVerified,inventoryVerification:{expectedLines:expectedStockLines,actualLines:stockRecords.length,expectedQty:expectedStockQty,actualQty:actualStockQty},grnNo:savedGrnNo,records:savedRecords,record:savedRecords[0]});
+   const firestoreVerified=savedRecords.length===normalized.length;
+   if(body.testMode===true){
+    const cleanup=db.batch();
+    savedSnap.docs.forEach((d:any)=>cleanup.delete(d.ref));
+    stockSnap.docs.filter((d:any)=>d.data()?.sourceModule==="grn"&&d.data()?.reference===savedGrnNo).forEach((d:any)=>cleanup.delete(d.ref));
+    await cleanup.commit();
+    const [remainingGrn,remainingStock]=await Promise.all([
+     grnCollection.where("grnNo","==",savedGrnNo).get(),
+     companyRef.collection("inventoryTransactions").where("reference","==",savedGrnNo).get()
+    ]);
+    const cleanupVerified=remainingGrn.empty&&remainingStock.docs.every((d:any)=>d.data()?.sourceModule!=="grn"||d.data()?.reference!==savedGrnNo);
+    return reply(res,201,{success:true,verified:firestoreVerified&&inventoryVerified&&cleanupVerified,testMode:true,firestoreVerified,inventoryVerified,cleanupVerified,inventoryVerification:{expectedLines:expectedStockLines,actualLines:stockRecords.length,expectedQty:expectedStockQty,actualQty:actualStockQty},grnNo:savedGrnNo,records:savedRecords,record:savedRecords[0]});
+   }
+   return reply(res,201,{success:true,verified:firestoreVerified,firestoreVerified,inventoryVerified,inventoryVerification:{expectedLines:expectedStockLines,actualLines:stockRecords.length,expectedQty:expectedStockQty,actualQty:actualStockQty},grnNo:savedGrnNo,records:savedRecords,record:savedRecords[0]});
   }
    if(resource==="reports"){
     const [purchases,sales,production,attendance,leaves,payroll,journals,stock]=await Promise.all([
