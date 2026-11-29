@@ -182,6 +182,44 @@ export default async function handler(req:any,res:any){
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
    return reply(res,200,{poData:rows(poSnap),toBeIssueData:rows(issueSnap)});
   }
+  if(resource==="issue-chalan"){
+   const issueCollection=root.doc("issueChalanData").collection("records");
+   const [issueSnap,toIssueSnap,stockSnap]=await Promise.all([
+    issueCollection.orderBy("createdAt","desc").limit(3000).get(),
+    root.doc("toBeIssueData").collection("records").orderBy("timestamp","desc").limit(2000).get(),
+    companyRef.collection("inventoryTransactions").orderBy("createdAt","desc").limit(2000).get()
+   ]);
+   const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
+   const issues=rows(issueSnap),pendingRows=rows(toIssueSnap),stockRows=rows(stockSnap);
+   const stockBalances=new Map<string,any>();
+   for(const x of stockRows){const key=[String(x.itemName||"").trim().toLowerCase(),String(x.unit||"").trim().toLowerCase()].join("::");const r=stockBalances.get(key)||{itemName:x.itemName,unit:x.unit,onHand:0,itemCode:x.itemCode};r.onHand+=(x.movement==="IN"?1:x.movement==="OUT"?-1:x.movement==="ADJUSTMENT"?(x.adjustmentDirection==="OUT"?-1:1):0)*Number(x.quantity||0);stockBalances.set(key,r);}
+   const rowsWithBalance=pendingRows.map((p:any)=>{const issued=issues.filter((x:any)=>x.toBeIssueRowId===p.id).reduce((n:number,x:any)=>n+Number(x.issueQty||0),0);return {...p,issuedQty:issued,pendingIssueQty:Math.max(0,Number(p.toBeIssueQty||0)-issued)};}).filter((p:any)=>p.pendingIssueQty>0);
+   if(req.method==="GET")return reply(res,200,{pendingIssueData:rowsWithBalance,issueChalanRecords:issues,inventoryBalances:[...stockBalances.values()]});
+   if(req.method!=="POST")return reply(res,405,{error:"Issue Chalan supports GET and POST only."});
+   const b=req.body||{},poNo=validationText(b.poNo,100),supplierName=validationText(b.supplierName,200),challanDate=String(b.date||"");
+   const details=Array.isArray(b.items)?b.items:[];
+   if(!poNo||!supplierName||!/^\\d{4}-\\d{2}-\\d{2}$/.test(challanDate)||details.length<1||details.length>200)return reply(res,400,{error:"Date, PO No, supplier and at least one roll detail are required."});
+   const normalized=details.map((x:any)=>({toBeIssueRowId:String(x.toBeIssueRowId||""),rollNo:validationText(x.rollNo,100),unit:validationText(x.unit,30),qty:Number(x.qty),remarks:validationText(x.remarks,500)}));
+   if(normalized.some((x:any)=>!/^[a-zA-Z0-9_-]{10,100}$/.test(x.toBeIssueRowId)||!x.rollNo||!x.unit||!Number.isFinite(x.qty)||x.qty<=0))return reply(res,400,{error:"Each roll requires a valid PO material, Roll No, Unit and positive Qty."});
+   const sequenceRef=root.doc("issueChalanSequence");let challanNo="";
+   await db.runTransaction(async(tx:any)=>{
+    const seq=await tx.get(sequenceRef);
+    const poRefs=[...new Set(normalized.map((x:any)=>x.toBeIssueRowId))].map((id:string)=>root.doc("toBeIssueData").collection("records").doc(id));
+    const poSnaps=await Promise.all(poRefs.map((r:any)=>tx.get(r)));
+    const existing=await tx.get(issueCollection);
+    const stockQueries=await Promise.all(normalized.map((x:any)=>tx.get(companyRef.collection("inventoryTransactions").where("itemName","==",pendingRows.find((p:any)=>p.id===x.toBeIssueRowId)?.inputMaterial||"").where("unit","==",x.unit))));
+    const poMap=new Map(poSnaps.map((snap:any)=>[snap.id,snap.exists?snap.data():null]));
+    for(const id of new Set(normalized.map((x:any)=>x.toBeIssueRowId))){const p:any=poMap.get(id);if(!p||String(p.poNo||"")!==poNo||String(p.vendorName||"")!==supplierName)throw new Error("Selected PO material does not match this supplier / PO. Refresh and select again.");}
+    const prior=existing.docs.map((d:any)=>d.data());
+    for(const id of new Set(normalized.map((x:any)=>x.toBeIssueRowId))){const p:any=poMap.get(id);const issued=prior.filter((x:any)=>x.toBeIssueRowId===id).reduce((n:number,x:any)=>n+Number(x.issueQty||0),0);const requested=normalized.filter((x:any)=>x.toBeIssueRowId===id).reduce((n:number,x:any)=>n+x.qty,0);if(issued+requested>Number(p.toBeIssueQty||0)+0.000001)throw new Error("PO "+poNo+" / "+String(p.inputMaterial||"material")+" pending issue balance is "+Math.max(0,Number(p.toBeIssueQty||0)-issued)+" "+String(p.unit||"")+".");}
+    for(let i=0;i<normalized.length;i++){const p:any=poMap.get(normalized[i].toBeIssueRowId);const key=String(p.inputMaterial||"").trim().toLowerCase();const inv=stockBalances.get([key,String(normalized[i].unit).trim().toLowerCase()].join("::"));const available=Number(inv?.onHand||0);const requested=normalized.filter((x:any)=>x.toBeIssueRowId===normalized[i].toBeIssueRowId).reduce((n:number,x:any)=>n+x.qty,0);if(!inv||available+0.000001<requested)throw new Error("Inventory shortage for "+String(p.inputMaterial||"item")+". Available: "+available+" "+normalized[i].unit+".");}
+    const n=Number(seq.data()?.lastNumber||0)+1;const now=new Date();const fyStart=now.getUTCMonth()>=3?now.getUTCFullYear():now.getUTCFullYear()-1;const fy=String(fyStart).slice(-2)+"-"+String(fyStart+1).slice(-2);challanNo=fy+"/IC-"+n;
+    tx.set(sequenceRef,{lastNumber:n,financialYear:fy,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+    for(let i=0;i<normalized.length;i++){const item=normalized[i],p:any=poMap.get(item.toBeIssueRowId);const inv=stockBalances.get([String(p.inputMaterial||"").trim().toLowerCase(),item.unit.toLowerCase()].join("::"));const ref=issueCollection.doc();tx.create(ref,{challanNo,date:challanDate,poNo,supplierName,address:validationText(b.address,1000),gstNo:validationText(b.gstNo,40),buyerName:validationText(b.buyerName,200),toBeIssueRowId:item.toBeIssueRowId,styleNo:String(p.styleNo||""),process:String(p.process||""),itemDescription:String(p.inputMaterial||""),fold:validationText(b.fold,100),issueQty:item.qty,unit:item.unit,rollNo:item.rollNo,remarks:item.remarks,inventoryAvailable:Number(inv?.onHand||0),createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid});const stockRef=companyRef.collection("inventoryTransactions").doc();tx.create(stockRef,{itemCode:String(inv?.itemCode||("ITEM-"+String(p.inputMaterial||"").slice(0,50))),itemName:String(p.inputMaterial||""),warehouse:String(b.warehouse||"Main Warehouse"),movement:"OUT",quantity:item.qty,unit:item.unit,reference:challanNo,notes:"Issue Chalan "+challanNo+" · Roll "+item.rollNo,createdAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,sourceModule:"issue-chalan",sourceDocumentId:ref.id});}
+   });
+   const saved=await issueCollection.where("challanNo","==",challanNo).get();if(saved.size!==normalized.length)return reply(res,500,{error:"Issue Chalan save verification failed."});
+   return reply(res,201,{success:true,verified:true,challanNo,records:saved.docs.map((d:any)=>({id:d.id,...d.data()}))});
+  }
   if(resource==="grn"){
    const grnCollection=root.doc("grnData").collection("records");
    const [poSnap,grnSnap]=await Promise.all([
