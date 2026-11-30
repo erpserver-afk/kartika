@@ -222,14 +222,20 @@ export default async function handler(req:any,res:any){
   }
   if(resource==="process-issue"){
    const collection=root.doc("processIssueData").collection("records");
-   const [recordsSnap,poSnap,processSnap]=await Promise.all([
+   const [recordsSnap,poSnap,processSnap,supplierSnap,unitSnap,materialSnap,salesSnap,sequenceSnap]=await Promise.all([
     collection.orderBy("createdAt","desc").limit(3000).get(),
     root.doc("poData").collection("records").orderBy("timestamp","desc").limit(2000).get(),
-    companyRef.collection("masters").doc("processes").collection("records").limit(500).get()
+    companyRef.collection("masters").doc("processes").collection("records").limit(500).get(),
+    companyRef.collection("masters").doc("suppliers").collection("records").limit(500).get(),
+    companyRef.collection("masters").doc("units").collection("records").limit(500).get(),
+    companyRef.collection("masters").doc("raw-materials").collection("records").limit(500).get(),
+    root.doc("salesOrders").collection("records").orderBy("createdAt","desc").limit(2000).get(),
+    root.doc("processIssueSequence").get()
    ]);
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
-   const records=rows(recordsSnap),poData=rows(poSnap),processes=rows(processSnap).filter((x:any)=>x.status!=="Inactive");
-   if(req.method==="GET")return reply(res,200,{records,poData,processes});
+   const records=rows(recordsSnap),poData=rows(poSnap),active=(snap:any)=>rows(snap).filter((x:any)=>x.status!=="Inactive"),processes=active(processSnap),suppliers=active(supplierSnap),units=active(unitSnap),rawMaterials=active(materialSnap),salesOrders=rows(salesSnap);
+   const nextPoNo="PI-"+String(Number(sequenceSnap.data()?.lastNumber||0)+1).padStart(5,"0");
+   if(req.method==="GET")return reply(res,200,{records,poData,processes,suppliers,units,rawMaterials,salesOrders,nextPoNo});
    if(req.method!=="POST")return reply(res,405,{error:"Process Issue supports GET and POST only."});
    const b=req.body||{},poNo=validationText(b.poNo,120),issueDate=String(b.issueDate||""),soNo=validationText(b.soNo,100),styleNo=validationText(b.styleNo,120),vendorName=validationText(b.vendorName,200),process=validationText(b.process,120),expectedDeliveryDate=String(b.expectedDeliveryDate||""),productName=validationText(b.productName,250),uom=validationText(b.uom,40),issueQty=Number(b.issueQty),rate=Number(b.rate||0);
    if(!poNo||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(issueDate)||!soNo||!styleNo||!vendorName||!process||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(expectedDeliveryDate)||!productName||!uom||!Number.isFinite(issueQty)||issueQty<=0||!Number.isFinite(rate)||rate<0)return reply(res,400,{error:"PO No, valid Issue Date, SO No, Style No, Vendor, Process, Expected Delivery Date, Product, positive Issue Qty, UOM and valid Rate are required."});
@@ -237,11 +243,25 @@ export default async function handler(req:any,res:any){
    const sgst=pct(b.sgst),cgst=pct(b.cgst),igst=pct(b.igst);
    if([sgst,cgst,igst].some((x:number)=>!Number.isFinite(x))||((sgst>0||cgst>0)&&igst>0))return reply(res,400,{error:"Select valid GST rates. SGST/CGST and IGST cannot be applied together."});
    const base=issueQty*rate,totalValue=Number((base*(1+(sgst+cgst+igst)/100)).toFixed(2));
-   const materials=Array.isArray(b.materials)?b.materials.slice(0,100).map((x:any)=>({material:validationText(x.material,200),qty:Number(x.qty||0),uom:validationText(x.uom,30)})).filter((x:any)=>x.material||x.qty):[];
-   if(materials.some((x:any)=>!x.material||!Number.isFinite(x.qty)||x.qty<=0||!x.uom))return reply(res,400,{error:"Material Details rows require Material Name, positive Issue Qty and Unit."});
-   if(String(b.poType||"Existing")==="Existing"&&!poData.some((x:any)=>String(x.poNo||"")===poNo))return reply(res,400,{error:"Selected Existing PO was not found in Purchase Register. Refresh and select again."});
+   const materials=Array.isArray(b.materials)?b.materials.slice(0,100).map((x:any)=>({material:validationText(x.material,200),materialId:validationText(x.materialId,100),qty:Number(x.qty||0),uom:validationText(x.uom,30)})).filter((x:any)=>x.material||x.qty):[];
+   if(materials.some((x:any)=>!x.material||!x.materialId||!Number.isFinite(x.qty)||x.qty<=0||!x.uom))return reply(res,400,{error:"Material Details rows require a Raw Material Master selection, positive Issue Qty and Unit."});
+   for(const item of materials){const master=rawMaterials.find((x:any)=>x.id===item.materialId&&x.name===item.material);if(!master)return reply(res,400,{error:"Material Name must be selected from Raw Material Master."});}
+   const poType=String(b.poType||"Existing");
+   if(poType==="Existing"&&!poData.some((x:any)=>String(x.poNo||"")===poNo))return reply(res,400,{error:"Selected Existing PO was not found in Purchase Register. Refresh and select again."});
+   if(poType==="New"){
+    const seqRef=root.doc("processIssueSequence");
+    await db.runTransaction(async(tx:any)=>{const seq=await tx.get(seqRef);const next=Number(seq.data()?.lastNumber||0)+1;const generated="PI-"+String(next).padStart(5,"0");if(poNo!==generated)throw new Error("PO number changed. Refresh the form and try again.");tx.set(seqRef,{lastNumber:next,updatedAt:FieldValue.serverTimestamp()},{merge:true});});
+   }
+   const salesOrder=salesOrders.find((x:any)=>String(x.docNo||"")===soNo);
+   if(!salesOrder||!(salesOrder.lines||[]).some((x:any)=>String(x.stylesNo||"").trim()===styleNo))return reply(res,400,{error:"Selected Style No. does not belong to selected Sales Order."});
+   const supplier=suppliers.find((x:any)=>String(x.name||"").trim()===vendorName);
+   if(!supplier)return reply(res,400,{error:"Select Vendor Name from Supplier Master."});
+   const processMaster=processes.find((x:any)=>String(x.name||"").trim()===process);
+   if(!processMaster)return reply(res,400,{error:"Select Process from Process Master."});
+   const unitMaster=units.find((x:any)=>String(x.name||"").trim()===uom);
+   if(!unitMaster)return reply(res,400,{error:"Select UOM from Unit Master."});
    const ref=collection.doc();
-   const data={poType:String(b.poType||"Existing"),poNo,issueDate,soNo,styleNo,vendorName,process,expectedDeliveryDate,remark:validationText(b.remark,1000),productName,issueQty,uom,rate,sgst:String(b.sgst||"0%"),cgst:String(b.cgst||"0%"),igst:String(b.igst||"0%"),totalValue,materials,status:"Issued",createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,updatedBy:decoded.uid};
+   const data={poType,poNo,issueDate,soNo,styleNo,vendorName,vendorId:supplier.id,process,processId:processMaster.id,expectedDeliveryDate,remark:validationText(b.remark,1000),productName:styleNo,issueQty,uom,unitId:unitMaster.id,rate,sgst:String(b.sgst||"0%"),cgst:String(b.cgst||"0%"),igst:String(b.igst||"0%"),totalValue,materials,status:"Issued",createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,updatedBy:decoded.uid};
    await ref.set(data);const saved=await ref.get();if(!saved.exists)return reply(res,500,{error:"Process Issue Firestore save verification failed."});
    return reply(res,201,{verified:true,record:{id:ref.id,...saved.data()}});
   }
