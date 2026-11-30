@@ -42,6 +42,8 @@ function validateBusinessDocument(module: string, input: Record<string, any>): V
     item.unitName = validationText(item.unitName || item.unit, 80);
     item.qty = Number(item.qty);
     if (!item.stylesNo || !item.productDescription || !item.sizeName || !item.unitName || !validationPositive(item.qty)) errors.push("Sales line " + (index + 1) + " needs style, description, size, unit and positive quantity.");
+   } else if (module === "general-invoice") {
+    item.styleNo=validationText(item.styleNo,100);item.productName=validationText(item.productName,200);item.description=validationText(item.description,500);item.unit=validationText(item.unit,50);item.qty=Number(item.qty);item.rate=Number(item.rate);item.gstRate=Number(item.gstRate??0);if(!item.styleNo||!item.productName||!item.description||!item.unit||!validationPositive(item.qty)||!Number.isFinite(item.rate)||item.rate<0||!Number.isFinite(item.gstRate)||item.gstRate<0||item.gstRate>100)errors.push("General Invoice line "+(index+1)+" has invalid style, product, description, quantity, UOM, rate or GST.");
    } else if (module === "purchase") {
     item.itemName = validationText(item.itemName, 200);
     item.qty = Number(item.qty); item.rate = Number(item.rate); item.gstRate = Number(item.gstRate ?? 0);
