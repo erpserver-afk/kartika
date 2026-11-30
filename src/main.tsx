@@ -1,7 +1,7 @@
-import React,{useEffect,useMemo,useState} from "react";
+import React,{useEffect,useMemo,useRef,useState} from "react";
 import kratikaLogo from "./assets/kratika-logo.svg";
 import * as XLSX from "xlsx";
-import{createRoot}from"react-dom/client";import"./style.css";
+import{createPortal,createRoot}from"react-dom/client";import"./style.css";
 import { printErpDocument, printPurchaseOrderPdf } from "./pdf";
 import { formatErpDateTime } from "./erp-standards";
 const API_KEY="AIzaSyC5Kosda2fqEtIamwAMTcir8ofBz96WGd0";
@@ -85,6 +85,31 @@ async function callApi(token:string,params:any,method="GET",body?:any){
 }
 async function uploadSalesPhoto(token:string,companyId:string,file:File){const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");reader.onerror=()=>reject(new Error("Photo file read nahi ho payi."));reader.readAsDataURL(file);});return callApi(token,{resource:"product-photo",companyId},"POST",{fileName:file.name,contentType:file.type,base64});}
 
+function FloatingOptions({anchorRef,children,className="search-select-options"}:any){
+ const [position,setPosition]=useState<any>(null);
+ useEffect(()=>{
+  const update=()=>{
+   const anchor=anchorRef.current;
+   if(!anchor)return;
+   const rect=anchor.getBoundingClientRect();
+   const gap=4;
+   const below=Math.max(0,window.innerHeight-rect.bottom-12);
+   const above=Math.max(0,rect.top-12);
+   const placeBelow=below>=140||below>=above;
+   const maxHeight=Math.max(90,Math.min(230,placeBelow?below:above));
+   setPosition(placeBelow
+    ?{left:rect.left,top:rect.bottom+gap,width:rect.width,maxHeight}
+    :{left:rect.left,bottom:window.innerHeight-rect.top+gap,width:rect.width,maxHeight});
+  };
+  update();
+  window.addEventListener("resize",update);
+  window.addEventListener("scroll",update,true);
+  return ()=>{window.removeEventListener("resize",update);window.removeEventListener("scroll",update,true);};
+ },[anchorRef]);
+ if(!position)return null;
+ return createPortal(<div className={className} style={{position:"fixed",zIndex:20000,...position}}>{children}</div>,document.body);
+}
+
 function SearchableSelect({value,onChange,options,placeholder="Select…",required=false,disabled=false}:any){
  const [query,setQuery]=useState("");
  const [open,setOpen]=useState(false);
@@ -93,7 +118,7 @@ function SearchableSelect({value,onChange,options,placeholder="Select…",requir
  const filtered=options.filter((o:any)=>String(o.label).toLowerCase().includes(query.toLowerCase())).slice(0,80);
  return <div className="search-select">
   <input type="text" value={open?query:(selected?.label||"")} placeholder={placeholder} required={required&&!value} disabled={disabled} autoComplete="off" onFocus={()=>{setQuery(selected?.label||"");setOpen(true);}} onChange={e=>{setQuery(e.target.value);onChange("");setOpen(true);}} onBlur={()=>{setTimeout(()=>{setOpen(false);setQuery(selected?.label||"");},140);}} aria-label={placeholder}/>
-  {open&&<div className="search-select-options">{filtered.length?filtered.map((o:any)=><button type="button" key={o.value} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChange(o.value);setQuery(o.label);setOpen(false);}}>{o.label}</button>):<div className="search-select-empty">No matching options</div>}</div>}
+  {open&&<FloatingOptions anchorRef={inputRef}>{filtered.length?filtered.map((o:any)=><button type="button" key={o.value} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChange(o.value);setQuery(o.label);setOpen(false);}}>{o.label}</button>):<div className="search-select-empty">No matching options</div>}</FloatingOptions>}
  </div>;
 }
 
@@ -102,7 +127,7 @@ function SupplierAutocomplete({value,onChange,options}:any){
  const selected=options.find((x:any)=>String(x.name||"").trim()===String(value||"").trim());
  useEffect(()=>{if(!open)setQuery(value||"");},[value,open]);
  const filtered=options.filter((x:any)=>String(x.name||"").toLowerCase().includes(query.toLowerCase())).slice(0,60);
- return <div className="search-select"><input value={open?query:(value||"")} placeholder="Search and select Supplier Master record" autoComplete="off" required onFocus={()=>{setQuery(value||"");setOpen(true);}} onChange={e=>{setQuery(e.target.value);onChange(e.target.value,"");setOpen(true);}} onBlur={()=>{window.setTimeout(()=>{setOpen(false);if(!selected){onChange("","");setQuery("");}},180);}} aria-label="Select Supplier Name from Supplier Master"/>{open&&<div className="search-select-options">{filtered.length?filtered.map((supplier:any)=><button type="button" key={supplier.id} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChange(supplier.name,supplier.id);setQuery(supplier.name);setOpen(false);}}>{supplier.name}{supplier.code?" · "+supplier.code:""}</button>):<div className="search-select-empty">No matching supplier in Supplier Master. Select an existing master record.</div>}</div>}</div>;
+ return <div className="search-select"><input ref={inputRef} value={open?query:(value||"")} placeholder="Search and select Supplier Master record" autoComplete="off" required onFocus={()=>{setQuery(value||"");setOpen(true);}} onChange={e=>{setQuery(e.target.value);onChange(e.target.value,"");setOpen(true);}} onBlur={()=>{window.setTimeout(()=>{setOpen(false);if(!selected){onChange("","");setQuery("");}},180);}} aria-label="Select Supplier Name from Supplier Master"/>{open&&<FloatingOptions anchorRef={inputRef}>{filtered.length?filtered.map((supplier:any)=><button type="button" key={supplier.id} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChange(supplier.name,supplier.id);setQuery(supplier.name);setOpen(false);}}>{supplier.name}{supplier.code?" · "+supplier.code:""}</button>):<div className="search-select-empty">No matching supplier in Supplier Master. Select an existing master record.</div>}</FloatingOptions>}</div>;
 }
 function SearchableMultiSelect({value=[],onChange,options,placeholder="Search and select…"}:any){
  const [query,setQuery]=useState("");
