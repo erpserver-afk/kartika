@@ -137,7 +137,7 @@ export default async function handler(req:any,res:any){
    if(!String(uploadData.url).startsWith(endpoint+"/")&&!String(uploadData.url).startsWith(endpoint+"?"))return reply(res,502,{error:"ImageKit returned an unexpected photo URL. Check IMAGEKIT_URL_ENDPOINT."});
    return reply(res,201,{success:true,url:uploadData.url,fileName:uploadData.name||fileName,storagePath:uploadData.filePath||"",fileId:uploadData.fileId||""});
   }
-  if(resource==="companies"){const snap=await db.collection("companies").where("active","==",true).get();return reply(res,200,{companies:snap.docs.map(d=>({id:d.id,...d.data()}))});}
+  if(resource==="companies"){const snap=await db.collection("companies").get();const companies=snap.docs.map(d=>({id:d.id,...d.data()})).filter((c:any)=>c.active!==false).sort((a:any,b:any)=>String(a.name||a.id).localeCompare(String(b.name||b.id),"en",{sensitivity:"base"}));return reply(res,200,{companies});}
   if(resource==="inventory"){
    const inventoryCompanyId=String(req.query?.companyId||req.body?.companyId||"");if(!/^[a-zA-Z0-9_-]{2,100}$/.test(inventoryCompanyId))return reply(res,400,{error:"Select a valid company."});const inventoryCompany=await db.collection("companies").doc(inventoryCompanyId).get();if(!inventoryCompany.exists||inventoryCompany.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
    const ledger=db.collection("companies").doc(inventoryCompanyId).collection("inventoryTransactions");
