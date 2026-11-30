@@ -116,7 +116,7 @@ function SearchableSelect({value,onChange,options,placeholder="Select…",requir
  const [open,setOpen]=useState(false);
  const selected=options.find((o:any)=>String(o.value)===String(value));
  useEffect(()=>{if(!open)setQuery(selected?.label||"");},[value,selected?.label,open]);
- const filtered=options.filter((o:any)=>String(o.label).toLowerCase().includes(query.toLowerCase())).slice(0,80);
+ const filtered=options.filter((o:any)=>String(o.label).toLowerCase().includes(query.toLowerCase()));
  return <div className="search-select">
   <input ref={inputRef} type="text" value={open?query:(selected?.label||"")} placeholder={placeholder} required={required&&!value} disabled={disabled} autoComplete="off" onFocus={()=>{setQuery(selected?.label||"");setOpen(true);}} onChange={e=>{setQuery(e.target.value);onChange("");setOpen(true);}} onBlur={()=>{setTimeout(()=>{setOpen(false);setQuery(selected?.label||"");},140);}} aria-label={placeholder}/>
   {open&&<FloatingOptions anchorRef={inputRef}>{filtered.length?filtered.map((o:any)=><button type="button" key={o.value} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChange(o.value);setQuery(o.label);setOpen(false);}}>{o.label}</button>):<div className="search-select-empty">No matching options</div>}</FloatingOptions>}
