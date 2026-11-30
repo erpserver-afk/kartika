@@ -369,7 +369,7 @@ async function saveProcessIssueGrnEntry(e:any){
 function printSavedProcessIssueGrn(processIssueGrnNo:string){
  const rows=processIssueGrnData.grnRecords.filter((g:any)=>g.processIssueGrnNo===processIssueGrnNo);
  if(!rows.length){setDocError("Process Issue GRN record nahi mila.");return;}
- const first=rows[0];const popup:Window|null=null;
+ const first=rows[0];const popup=window.open("","_blank","width=1100,height=850");
  if(!popup){setDocError("PDF popup blocked. Browser mein pop-ups allow karein.");return;}
  const poRows=Array.isArray(processIssueGrnData.poData)?processIssueGrnData.poData:[];
  const findPo=(g:any)=>{
