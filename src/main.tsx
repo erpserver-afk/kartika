@@ -99,9 +99,10 @@ function SearchableSelect({value,onChange,options,placeholder="Select…",requir
 
 function SupplierAutocomplete({value,onChange,options}:any){
  const [query,setQuery]=useState(value||"");const [open,setOpen]=useState(false);
+ const selected=options.find((x:any)=>String(x.name||"").trim()===String(value||"").trim());
  useEffect(()=>{if(!open)setQuery(value||"");},[value,open]);
  const filtered=options.filter((x:any)=>String(x.name||"").toLowerCase().includes(query.toLowerCase())).slice(0,60);
- return <div className="search-select"><input value={open?query:(value||"")} placeholder="Type supplier name or choose a suggestion" autoComplete="off" required onFocus={()=>{setQuery(value||"");setOpen(true);}} onChange={e=>{setQuery(e.target.value);onChange(e.target.value,"");setOpen(true);}} onBlur={()=>setTimeout(()=>{setOpen(false);onChange(query,"");},160)}/>{open&&<div className="search-select-options">{filtered.length?filtered.map((supplier:any)=><button type="button" key={supplier.id} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChange(supplier.name,supplier.id);setQuery(supplier.name);setOpen(false);}}>{supplier.name}{supplier.code?" · "+supplier.code:""}</button>):<div className="search-select-empty">No matching supplier. Typed name will be saved.</div>}</div>}</div>;
+ return <div className="search-select"><input value={open?query:(value||"")} placeholder="Search and select Supplier Master record" autoComplete="off" required onFocus={()=>{setQuery(value||"");setOpen(true);}} onChange={e=>{setQuery(e.target.value);onChange(e.target.value,"");setOpen(true);}} onBlur={()=>{window.setTimeout(()=>{setOpen(false);if(!selected){onChange("","");setQuery("");}},180);}} aria-label="Select Supplier Name from Supplier Master"/>{open&&<div className="search-select-options">{filtered.length?filtered.map((supplier:any)=><button type="button" key={supplier.id} onMouseDown={e=>e.preventDefault()} onClick={()=>{onChange(supplier.name,supplier.id);setQuery(supplier.name);setOpen(false);}}>{supplier.name}{supplier.code?" · "+supplier.code:""}</button>):<div className="search-select-empty">No matching supplier in Supplier Master. Select an existing master record.</div>}</div>}</div>;
 }
 function SearchableMultiSelect({value=[],onChange,options,placeholder="Search and select…"}:any){
  const [query,setQuery]=useState("");
