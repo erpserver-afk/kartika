@@ -220,6 +220,31 @@ export default async function handler(req:any,res:any){
    const saved=await issueCollection.where("challanNo","==",challanNo).get();if(saved.size!==normalized.length)return reply(res,500,{error:"Issue Chalan save verification failed."});
    return reply(res,201,{success:true,verified:true,challanNo,records:saved.docs.map((d:any)=>({id:d.id,...d.data()}))});
   }
+  if(resource==="process-issue"){
+   const collection=root.doc("processIssueData").collection("records");
+   const [recordsSnap,poSnap,processSnap]=await Promise.all([
+    collection.orderBy("createdAt","desc").limit(3000).get(),
+    root.doc("poData").collection("records").orderBy("timestamp","desc").limit(2000).get(),
+    companyRef.collection("masters").doc("processes").collection("records").limit(500).get()
+   ]);
+   const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
+   const records=rows(recordsSnap),poData=rows(poSnap),processes=rows(processSnap).filter((x:any)=>x.status!=="Inactive");
+   if(req.method==="GET")return reply(res,200,{records,poData,processes});
+   if(req.method!=="POST")return reply(res,405,{error:"Process Issue supports GET and POST only."});
+   const b=req.body||{},poNo=validationText(b.poNo,120),issueDate=String(b.issueDate||""),soNo=validationText(b.soNo,100),styleNo=validationText(b.styleNo,120),vendorName=validationText(b.vendorName,200),process=validationText(b.process,120),expectedDeliveryDate=String(b.expectedDeliveryDate||""),productName=validationText(b.productName,250),uom=validationText(b.uom,40),issueQty=Number(b.issueQty),rate=Number(b.rate||0);
+   if(!poNo||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(issueDate)||!soNo||!styleNo||!vendorName||!process||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(expectedDeliveryDate)||!productName||!uom||!Number.isFinite(issueQty)||issueQty<=0||!Number.isFinite(rate)||rate<0)return reply(res,400,{error:"PO No, valid Issue Date, SO No, Style No, Vendor, Process, Expected Delivery Date, Product, positive Issue Qty, UOM and valid Rate are required."});
+   const pct=(v:any)=>{const n=Number(String(v??"0").replace("%",""));return Number.isFinite(n)&&n>=0&&n<=100?n:NaN;};
+   const sgst=pct(b.sgst),cgst=pct(b.cgst),igst=pct(b.igst);
+   if([sgst,cgst,igst].some((x:number)=>!Number.isFinite(x))||((sgst>0||cgst>0)&&igst>0))return reply(res,400,{error:"Select valid GST rates. SGST/CGST and IGST cannot be applied together."});
+   const base=issueQty*rate,totalValue=Number((base*(1+(sgst+cgst+igst)/100)).toFixed(2));
+   const materials=Array.isArray(b.materials)?b.materials.slice(0,100).map((x:any)=>({material:validationText(x.material,200),qty:Number(x.qty||0),uom:validationText(x.uom,30)})).filter((x:any)=>x.material||x.qty):[];
+   if(materials.some((x:any)=>!x.material||!Number.isFinite(x.qty)||x.qty<=0||!x.uom))return reply(res,400,{error:"Material Details rows require Material Name, positive Issue Qty and Unit."});
+   if(String(b.poType||"Existing")==="Existing"&&!poData.some((x:any)=>String(x.poNo||"")===poNo))return reply(res,400,{error:"Selected Existing PO was not found in Purchase Register. Refresh and select again."});
+   const ref=collection.doc();
+   const data={poType:String(b.poType||"Existing"),poNo,issueDate,soNo,styleNo,vendorName,process,expectedDeliveryDate,remark:validationText(b.remark,1000),productName,issueQty,uom,rate,sgst:String(b.sgst||"0%"),cgst:String(b.cgst||"0%"),igst:String(b.igst||"0%"),totalValue,materials,status:"Issued",createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp(),createdBy:decoded.uid,updatedBy:decoded.uid};
+   await ref.set(data);const saved=await ref.get();if(!saved.exists)return reply(res,500,{error:"Process Issue Firestore save verification failed."});
+   return reply(res,201,{verified:true,record:{id:ref.id,...saved.data()}});
+  }
   if(resource==="grn"){
    const grnCollection=root.doc("grnData").collection("records");
    const [poSnap,grnSnap]=await Promise.all([
