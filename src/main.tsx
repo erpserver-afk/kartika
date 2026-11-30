@@ -171,7 +171,7 @@ function nextDocumentNumber(prefix:string,rows:any[]){const nums=(rows||[]).map(
 function parseDocLines(raw:string,kind:string){return raw.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean).map((line:string)=>{const p=line.split("|").map(x=>x.trim());if(kind==="accounting")return{accountCode:p[0],accountName:p[1],debit:Number(p[2]||0),credit:Number(p[3]||0)};return{itemCode:p[0],itemName:p[1],qty:Number(p[2]),rate:Number(p[3]),gstRate:Number(p[4]||0),unit:p[5]||"PCS"};});}
 async function saveModuleDoc(e:any){e.preventDefault();const purchasePdfPopup=activeModule==="purchase"&&!editingDocId?window.open("","_blank","width=1100,height=800"):null;setModuleBusy(true);setDocError("");try{const body:any={...docForm,companyId,module:activeModule};if(editingDocId&&activeModule==="sales")delete body.status;delete body.linesText;delete body.materialsText;if(activeModule==="manufacturing"){body.materials=(docForm.materialLines||[]).map((line:any)=>({itemCode:String(line.itemCode||"").trim(),itemName:String(line.itemName||"").trim(),qty:Number(line.qty),unit:String(line.unit||"PCS").trim()}));delete body.materialLines;}if(activeModule==="purchase"||activeModule==="sales"){body.lines=(docForm.orderLines||[]).map((line:any)=>activeModule==="sales"?({stylesNo:formatSalesStyleNo(docForm.docNo,line.stylesNo),productDescription:String(line.productDescription||"").trim(),sizeId:String(line.sizeId||""),sizeName:String(line.sizeName||""),unitId:String(line.unitId||""),unitName:String(line.unitName||""),photoUrl:String(line.photoUrl||""),photoFileName:String(line.photoFileName||""),itemCode:String(line.stylesNo||"").trim(),itemName:String(line.productDescription||"").trim(),qty:Number(line.qty),rate:0,gstRate:0,unit:String(line.unitName||"PCS")}):({rawMaterialId:String(line.rawMaterialId||""),rawMaterialCode:String(line.rawMaterialCode||""),itemName:String(line.itemName||"").trim(),qty:Number(line.qty),rate:Number(line.rate),gstRate:Number(line.gstRate||0),unit:String(line.unit||"PCS")}));delete body.orderLines;if(activeModule==="purchase"){delete body.styleSelection;body.issueLines=(docForm.orderLines||[]).map((line:any,index:number)=>({itemName:String(line.itemName||"").trim(),qty:Number((docForm.issueLines||[])[index]?.qty??line.qty),unit:String(line.unit||"PCS").trim()}));}if(activeModule==="sales"){body.accessories=(docForm.accessories||[]).map((id:string)=>{const x=salesDropdowns.accessories.find((v:any)=>v.id===id);return{id,name:x?.name||""};});body.accessoryNames=body.accessories.map((x:any)=>x.name);body.processes=(docForm.processes||[]).map((id:string)=>{const x=salesDropdowns.routes.find((v:any)=>v.id===id);return{id,name:x?.name||""};});body.processNames=body.processes.map((x:any)=>x.name);}}if(activeModule==="accounting")body.lines=parseDocLines(docForm.linesText||"",activeModule);const saved=editingDocId?await callApi(token,{resource:"documents",companyId,module:activeModule,id:editingDocId},"PATCH",body):await callApi(token,{resource:"documents"},"POST",body);if(!editingDocId&&(!saved.verified||!saved.record?.id))throw new Error("Firestore write verification failed. Record ko saved confirm nahi kiya ja saka.");const check=await callApi(token,{resource:"documents",companyId,module:activeModule});const expectedId=editingDocId||saved.record.id;if(!(check.records||[]).some((row:any)=>row.id===expectedId))throw new Error("Record write hua, lekin list read-back verification mein nahi mila. Document ID: "+expectedId);if(activeModule==="purchase"&&!editingDocId){try{const supplier=purchaseDropdowns.suppliers.find((x:any)=>x.id===body.supplierId)||purchaseDropdowns.suppliers.find((x:any)=>String(x.name||"")===String(body.supplierName||""))||{};if(purchasePdfPopup)printPurchaseOrderPdf(purchasePdfPopup,{...body,...(saved.record||{})},companies.find((x:any)=>x.id===companyId)||{},supplier);else setNotice("PO saved and verified. PDF popup browser ne block kiya—site ke pop-ups allow karke dobara PO save karein.");}catch(pdfError:any){if(purchasePdfPopup&&!purchasePdfPopup.closed)purchasePdfPopup.close();setNotice("PO saved and verified, lekin PDF window open nahi hui: "+(pdfError?.message||"Please retry."));}}setModuleRecords(check.records||[]);setDocModal(false);setEditingDocId(null);setNotice(editingDocId?"Sales Order updated successfully.":"Saved and verified in Firestore. Document ID: "+saved.record.id);}catch(e:any){setDocError(e.message);}finally{setModuleBusy(false);}}
 async function runGrnLiveVerification(){
- const popup=window.open("","_blank","width=1100,height=850");
+ const popup:Window|null=null;
  setModuleBusy(true);setDocError("");setNotice("");
  try{
   const candidate=grnData.poData.map((r:any)=>({...r,balance:Math.max(0,Number(r.orderQty||0)-grnConsumedFor(r.id))})).find((r:any)=>r.balance>=0.01);
@@ -277,7 +277,7 @@ function grnConsumedFor(poRowId:string){
 }
 async function saveGrnEntry(e:any){
  e.preventDefault();
- const popup=window.open("","_blank","width=1100,height=850");
+ const popup:Window|null=null;
  setModuleBusy(true);setDocError("");
  try{
   const items=grnData.poData.filter((r:any)=>r.vendorName===grnVendor).map((r:any)=>({poRowId:r.id,receivedQty:Number(grnQuantities[r.id]||0),shrinkageQty:Number(grnShrinkages[r.id]||0)})).filter((x:any)=>x.receivedQty>0||x.shrinkageQty>0);
@@ -296,20 +296,19 @@ async function saveGrnEntry(e:any){
   const savedRows=result.records||[];
   const header={...grnForm,grnNo:result.grnNo,vendorName:grnVendor,company:companies.find((x:any)=>x.id===companyId)||{}};
   const pdfItems=items.map((item:any)=>{const po=grnData.poData.find((r:any)=>r.id===item.poRowId)||{};return{...po,receive_qty:item.receivedQty,shrinkage_qty:item.shrinkageQty,rate:Number(po.rate||0),cgst_pct:Number(po.netAmount||0)>0?Number(po.cgst||0)/Number(po.netAmount)*100:0,sgst_pct:Number(po.netAmount||0)>0?Number(po.sgst||0)/Number(po.netAmount)*100:0,igst_pct:Number(po.netAmount||0)>0?Number(po.igst||0)/Number(po.netAmount)*100:0,unit:po.unit||"PCS"};});
-  if(popup&&!popup.closed){try{const {printGRNPdf}=await import("./pdf");printGRNPdf(popup,header,pdfItems,companies.find((x:any)=>x.id===companyId)||{});}catch(pdfError:any){popup.close();setNotice("GRN "+result.grnNo+" saved and verified. PDF open nahi ho paya: "+(pdfError?.message||"Please retry."));}}
-  else setNotice("GRN "+result.grnNo+" saved and verified. PDF popup blocked—browser pop-ups allow karein.");
+  setNotice("GRN "+result.grnNo+" saved and verified. Register se View / Print PDF open karein.");
   setNotice(result.inventoryVerified?"GRN "+result.grnNo+" saved. Firestore lines and Inventory Stock In verified.": "GRN "+result.grnNo+" saved, but Inventory Stock In read-back did not match. Please check Inventory ledger before retrying.");
   setGrnFormOpen(false);
   await loadModuleRecords();
   await loadInventory();
-  if(popup&&popup.closed)setNotice("GRN "+result.grnNo+" saved and verified. PDF window closed.");
+  
  }catch(err:any){if(popup&&!popup.closed)popup.close();setDocError(err.message||"GRN save failed.");}
  finally{setModuleBusy(false);}
 }
 function printSavedGrn(grnNo:string){
  const rows=grnData.grnRecords.filter((g:any)=>g.grnNo===grnNo);
  if(!rows.length){setDocError("GRN record nahi mila.");return;}
- const first=rows[0];const popup=window.open("","_blank","width=1100,height=850");
+ const first=rows[0];const popup:Window|null=null;
  if(!popup){setDocError("PDF popup blocked. Browser mein pop-ups allow karein.");return;}
  const poRows=Array.isArray(grnData.poData)?grnData.poData:[];
  const findPo=(g:any)=>{
@@ -344,7 +343,7 @@ function processIssueGrnConsumedFor(poRowId:string){
 }
 async function saveProcessIssueGrnEntry(e:any){
  e.preventDefault();
- const popup=window.open("","_blank","width=1100,height=850");
+ const popup:Window|null=null;
  setModuleBusy(true);setDocError("");
  try{
   const items=processIssueGrnData.poData.filter((r:any)=>r.vendorName===processIssueGrnVendor).map((r:any)=>({poRowId:r.id,receivedQty:Number(processIssueGrnQuantities[r.id]||0),shrinkageQty:Number(processIssueGrnShrinkages[r.id]||0)})).filter((x:any)=>x.receivedQty>0||x.shrinkageQty>0);
@@ -363,20 +362,19 @@ async function saveProcessIssueGrnEntry(e:any){
   const savedRows=result.records||[];
   const header={...processIssueGrnForm,grnNo:result.processIssueGrnNo,processIssueGrnNo:result.processIssueGrnNo,vendorName:processIssueGrnVendor,company:companies.find((x:any)=>x.id===companyId)||{}};
   const pdfItems=items.map((item:any)=>{const po=processIssueGrnData.poData.find((r:any)=>r.id===item.poRowId)||{};return{...po,receive_qty:item.receivedQty,shrinkage_qty:item.shrinkageQty,rate:Number(po.rate||0),cgst_pct:Number(po.netAmount||0)>0?Number(po.cgst||0)/Number(po.netAmount)*100:0,sgst_pct:Number(po.netAmount||0)>0?Number(po.sgst||0)/Number(po.netAmount)*100:0,igst_pct:Number(po.netAmount||0)>0?Number(po.igst||0)/Number(po.netAmount)*100:0,unit:po.unit||"PCS"};});
-  if(popup&&!popup.closed){try{const {printGRNPdf}=await import("./pdf");printGRNPdf(popup,header,pdfItems,companies.find((x:any)=>x.id===companyId)||{});}catch(pdfError:any){popup.close();setNotice("Process Issue GRN "+result.processIssueGrnNo+" saved and verified. PDF open nahi ho paya: "+(pdfError?.message||"Please retry."));}}
-  else setNotice("Process Issue GRN "+result.processIssueGrnNo+" saved and verified. PDF popup blocked—browser pop-ups allow karein.");
+  setNotice("Process Issue GRN "+result.processIssueGrnNo+" saved and verified. Register se View / Print PDF open karein.");
   setNotice(result.inventoryVerified?"Process Issue GRN "+result.processIssueGrnNo+" saved. Firestore lines and Inventory Stock In verified.": "Process Issue GRN "+result.processIssueGrnNo+" saved, but Inventory Stock In read-back did not match. Please check Inventory ledger before retrying.");
   setProcessIssueGrnFormOpen(false);
   await loadModuleRecords();
   await loadInventory();
-  if(popup&&popup.closed)setNotice("Process Issue GRN "+result.processIssueGrnNo+" saved and verified. PDF window closed.");
+  
  }catch(err:any){if(popup&&!popup.closed)popup.close();setDocError(err.message||"Process Issue GRN save failed.");}
  finally{setModuleBusy(false);}
 }
 function printSavedProcessIssueGrn(processIssueGrnNo:string){
  const rows=processIssueGrnData.grnRecords.filter((g:any)=>g.processIssueGrnNo===processIssueGrnNo);
  if(!rows.length){setDocError("Process Issue GRN record nahi mila.");return;}
- const first=rows[0];const popup=window.open("","_blank","width=1100,height=850");
+ const first=rows[0];const popup:Window|null=null;
  if(!popup){setDocError("PDF popup blocked. Browser mein pop-ups allow karein.");return;}
  const poRows=Array.isArray(processIssueGrnData.poData)?processIssueGrnData.poData:[];
  const findPo=(g:any)=>{
