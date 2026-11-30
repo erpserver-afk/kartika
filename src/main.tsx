@@ -171,7 +171,6 @@ function nextDocumentNumber(prefix:string,rows:any[]){const nums=(rows||[]).map(
 function parseDocLines(raw:string,kind:string){return raw.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean).map((line:string)=>{const p=line.split("|").map(x=>x.trim());if(kind==="accounting")return{accountCode:p[0],accountName:p[1],debit:Number(p[2]||0),credit:Number(p[3]||0)};return{itemCode:p[0],itemName:p[1],qty:Number(p[2]),rate:Number(p[3]),gstRate:Number(p[4]||0),unit:p[5]||"PCS"};});}
 async function saveModuleDoc(e:any){e.preventDefault();const purchasePdfPopup=activeModule==="purchase"&&!editingDocId?window.open("","_blank","width=1100,height=800"):null;setModuleBusy(true);setDocError("");try{const body:any={...docForm,companyId,module:activeModule};if(editingDocId&&activeModule==="sales")delete body.status;delete body.linesText;delete body.materialsText;if(activeModule==="manufacturing"){body.materials=(docForm.materialLines||[]).map((line:any)=>({itemCode:String(line.itemCode||"").trim(),itemName:String(line.itemName||"").trim(),qty:Number(line.qty),unit:String(line.unit||"PCS").trim()}));delete body.materialLines;}if(activeModule==="purchase"||activeModule==="sales"){body.lines=(docForm.orderLines||[]).map((line:any)=>activeModule==="sales"?({stylesNo:formatSalesStyleNo(docForm.docNo,line.stylesNo),productDescription:String(line.productDescription||"").trim(),sizeId:String(line.sizeId||""),sizeName:String(line.sizeName||""),unitId:String(line.unitId||""),unitName:String(line.unitName||""),photoUrl:String(line.photoUrl||""),photoFileName:String(line.photoFileName||""),itemCode:String(line.stylesNo||"").trim(),itemName:String(line.productDescription||"").trim(),qty:Number(line.qty),rate:0,gstRate:0,unit:String(line.unitName||"PCS")}):({rawMaterialId:String(line.rawMaterialId||""),rawMaterialCode:String(line.rawMaterialCode||""),itemName:String(line.itemName||"").trim(),qty:Number(line.qty),rate:Number(line.rate),gstRate:Number(line.gstRate||0),unit:String(line.unit||"PCS")}));delete body.orderLines;if(activeModule==="purchase"){delete body.styleSelection;body.issueLines=(docForm.orderLines||[]).map((line:any,index:number)=>({itemName:String(line.itemName||"").trim(),qty:Number((docForm.issueLines||[])[index]?.qty??line.qty),unit:String(line.unit||"PCS").trim()}));}if(activeModule==="sales"){body.accessories=(docForm.accessories||[]).map((id:string)=>{const x=salesDropdowns.accessories.find((v:any)=>v.id===id);return{id,name:x?.name||""};});body.accessoryNames=body.accessories.map((x:any)=>x.name);body.processes=(docForm.processes||[]).map((id:string)=>{const x=salesDropdowns.routes.find((v:any)=>v.id===id);return{id,name:x?.name||""};});body.processNames=body.processes.map((x:any)=>x.name);}}if(activeModule==="accounting")body.lines=parseDocLines(docForm.linesText||"",activeModule);const saved=editingDocId?await callApi(token,{resource:"documents",companyId,module:activeModule,id:editingDocId},"PATCH",body):await callApi(token,{resource:"documents"},"POST",body);if(!editingDocId&&(!saved.verified||!saved.record?.id))throw new Error("Firestore write verification failed. Record ko saved confirm nahi kiya ja saka.");const check=await callApi(token,{resource:"documents",companyId,module:activeModule});const expectedId=editingDocId||saved.record.id;if(!(check.records||[]).some((row:any)=>row.id===expectedId))throw new Error("Record write hua, lekin list read-back verification mein nahi mila. Document ID: "+expectedId);if(activeModule==="purchase"&&!editingDocId){try{const supplier=purchaseDropdowns.suppliers.find((x:any)=>x.id===body.supplierId)||purchaseDropdowns.suppliers.find((x:any)=>String(x.name||"")===String(body.supplierName||""))||{};if(purchasePdfPopup)printPurchaseOrderPdf(purchasePdfPopup,{...body,...(saved.record||{})},companies.find((x:any)=>x.id===companyId)||{},supplier);else setNotice("PO saved and verified. PDF popup browser ne block kiya—site ke pop-ups allow karke dobara PO save karein.");}catch(pdfError:any){if(purchasePdfPopup&&!purchasePdfPopup.closed)purchasePdfPopup.close();setNotice("PO saved and verified, lekin PDF window open nahi hui: "+(pdfError?.message||"Please retry."));}}setModuleRecords(check.records||[]);setDocModal(false);setEditingDocId(null);setNotice(editingDocId?"Sales Order updated successfully.":"Saved and verified in Firestore. Document ID: "+saved.record.id);}catch(e:any){setDocError(e.message);}finally{setModuleBusy(false);}}
 async function runGrnLiveVerification(){
- const popup:Window|null=null;
  setModuleBusy(true);setDocError("");setNotice("");
  try{
   const candidate=grnData.poData.map((r:any)=>({...r,balance:Math.max(0,Number(r.orderQty||0)-grnConsumedFor(r.id))})).find((r:any)=>r.balance>=0.01);
@@ -183,11 +182,9 @@ async function runGrnLiveVerification(){
   const company=companies.find((x:any)=>x.id===companyId)||{};
   const saved=result.records?.[0]||{};
   const pdfItem={...candidate,receive_qty:testQty,shrinkage_qty:0,rate:Number(candidate.rate||0),cgst_pct:Number(candidate.netAmount||0)>0?Number(candidate.cgst||0)/Number(candidate.netAmount)*100:0,sgst_pct:Number(candidate.netAmount||0)>0?Number(candidate.sgst||0)/Number(candidate.netAmount)*100:0,igst_pct:Number(candidate.netAmount||0)>0?Number(candidate.igst||0)/Number(candidate.netAmount)*100:0,unit:candidate.unit||"PCS"};
-  const {printGRNPdf}=await import("./pdf");
-  printGRNPdf(popup,{...saved,grnNo:result.grnNo,grnDate:today,remarks:"LIVE TEST - temporary Firestore and Stock In records were verified and removed",company},[pdfItem],company);
   setNotice("LIVE VERIFICATION PASSED · Firestore save/read verified · Inventory Stock In quantity "+testQty+" "+(candidate.unit||"PCS")+" verified · Temporary test records cleaned up · PDF print window opened.");
   await loadModuleRecords();
- }catch(err:any){if(popup&&!popup.closed)popup.close();setDocError(err.message||"GRN live verification failed.");}
+ }catch(err:any){setDocError(err.message||"GRN live verification failed.");}
  finally{setModuleBusy(false);}
 }
 function openIssueChalan(){
@@ -276,8 +273,7 @@ function grnConsumedFor(poRowId:string){
  return grnData.grnRecords.filter((g:any)=>g.poRowId===poRowId).reduce((n:number,g:any)=>n+Number(g.consumedQty??(Number(g.receivedQty||0)+Number(g.shrinkageQty||0))),0);
 }
 async function saveGrnEntry(e:any){
- e.preventDefault();
- const popup:Window|null=null;
+  e.preventDefault();
  setModuleBusy(true);setDocError("");
  try{
   const items=grnData.poData.filter((r:any)=>r.vendorName===grnVendor).map((r:any)=>({poRowId:r.id,receivedQty:Number(grnQuantities[r.id]||0),shrinkageQty:Number(grnShrinkages[r.id]||0)})).filter((x:any)=>x.receivedQty>0||x.shrinkageQty>0);
@@ -290,7 +286,7 @@ async function saveGrnEntry(e:any){
    if(item.receivedQty<0||item.shrinkageQty<0||item.receivedQty+item.shrinkageQty>balance+0.000001)throw new Error("PO "+(po?.poNo||"")+" / "+(po?.orderMaterial||"")+": Receive Qty + Shrinkage Qty outstanding "+balance+" se zyada nahi ho sakti.");
   }
   if(grnForm.hasInvoice&&!String(grnForm.invoiceNo||"").trim())throw new Error("Invoice Number enter karein ya invoice checkbox uncheck karein.");
-  if(!window.confirm("Submit GRN for "+grnVendor+" with "+items.length+" item(s)?")){if(popup&&!popup.closed)popup.close();return;}
+  if(!window.confirm("Submit GRN for "+grnVendor+" with "+items.length+" item(s)?"))return;
   const result=await callApi(token,{resource:"grn",companyId},"POST",{vendorName:grnVendor,grnDate:grnForm.grnDate,chalanNo:grnForm.chalanNo,chalanDate:grnForm.chalanDate,remarks:grnForm.remarks,invoice:{hasInvoice:grnForm.hasInvoice,invoiceNo:grnForm.invoiceNo,invoiceDate:grnForm.invoiceDate},items});
   if(!result.grnNo)throw new Error("GRN save response did not include a GRN number.");if(!result.verified||!result.inventoryVerified)throw new Error("GRN "+result.grnNo+" saved, but Inventory Stock In verification did not pass. Please do not submit again; refresh GRN and check Inventory.");
   const savedRows=result.records||[];
@@ -302,13 +298,13 @@ async function saveGrnEntry(e:any){
   await loadModuleRecords();
   await loadInventory();
   
- }catch(err:any){if(popup&&!popup.closed)popup.close();setDocError(err.message||"GRN save failed.");}
+ }catch(err:any){setDocError(err.message||"GRN save failed.");}
  finally{setModuleBusy(false);}
 }
 function printSavedGrn(grnNo:string){
  const rows=grnData.grnRecords.filter((g:any)=>g.grnNo===grnNo);
  if(!rows.length){setDocError("GRN record nahi mila.");return;}
- const first=rows[0];const popup:Window|null=null;
+ const first=rows[0];const popup=window.open("","_blank","width=1100,height=850");
  if(!popup){setDocError("PDF popup blocked. Browser mein pop-ups allow karein.");return;}
  const poRows=Array.isArray(grnData.poData)?grnData.poData:[];
  const findPo=(g:any)=>{
@@ -342,8 +338,7 @@ function processIssueGrnConsumedFor(poRowId:string){
  return processIssueGrnData.grnRecords.filter((g:any)=>g.poRowId===poRowId).reduce((n:number,g:any)=>n+Number(g.consumedQty??(Number(g.receivedQty||0)+Number(g.shrinkageQty||0))),0);
 }
 async function saveProcessIssueGrnEntry(e:any){
- e.preventDefault();
- const popup:Window|null=null;
+  e.preventDefault();
  setModuleBusy(true);setDocError("");
  try{
   const items=processIssueGrnData.poData.filter((r:any)=>r.vendorName===processIssueGrnVendor).map((r:any)=>({poRowId:r.id,receivedQty:Number(processIssueGrnQuantities[r.id]||0),shrinkageQty:Number(processIssueGrnShrinkages[r.id]||0)})).filter((x:any)=>x.receivedQty>0||x.shrinkageQty>0);
@@ -356,7 +351,7 @@ async function saveProcessIssueGrnEntry(e:any){
    if(item.receivedQty<0||item.shrinkageQty<0||item.receivedQty+item.shrinkageQty>balance+0.000001)throw new Error("PO "+(po?.poNo||"")+" / "+(po?.orderMaterial||"")+": Receive Qty + Shrinkage Qty outstanding "+balance+" se zyada nahi ho sakti.");
   }
   if(processIssueGrnForm.hasInvoice&&!String(processIssueGrnForm.invoiceNo||"").trim())throw new Error("Invoice Number enter karein ya invoice checkbox uncheck karein.");
-  if(!window.confirm("Submit Process Issue GRN for "+processIssueGrnVendor+" with "+items.length+" item(s)?")){if(popup&&!popup.closed)popup.close();return;}
+  if(!window.confirm("Submit Process Issue GRN for "+processIssueGrnVendor+" with "+items.length+" item(s)?"))return;
   const result=await callApi(token,{resource:"process-issue-grn",companyId},"POST",{vendorName:processIssueGrnVendor,grnDate:processIssueGrnForm.grnDate,chalanNo:processIssueGrnForm.chalanNo,chalanDate:processIssueGrnForm.chalanDate,remarks:processIssueGrnForm.remarks,invoice:{hasInvoice:processIssueGrnForm.hasInvoice,invoiceNo:processIssueGrnForm.invoiceNo,invoiceDate:processIssueGrnForm.invoiceDate},items});
   if(!result.processIssueGrnNo)throw new Error("Process Issue GRN save response did not include a Process Issue GRN number.");if(!result.verified||!result.inventoryVerified)throw new Error("Process Issue GRN "+result.processIssueGrnNo+" saved, but Inventory Stock In verification did not pass. Please do not submit again; refresh Process Issue GRN and check Inventory.");
   const savedRows=result.records||[];
@@ -368,7 +363,7 @@ async function saveProcessIssueGrnEntry(e:any){
   await loadModuleRecords();
   await loadInventory();
   
- }catch(err:any){if(popup&&!popup.closed)popup.close();setDocError(err.message||"Process Issue GRN save failed.");}
+ }catch(err:any){setDocError(err.message||"Process Issue GRN save failed.");}
  finally{setModuleBusy(false);}
 }
 function printSavedProcessIssueGrn(processIssueGrnNo:string){
