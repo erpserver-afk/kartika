@@ -248,7 +248,7 @@ function selectProcessIssuePo(poNo:string){
 function selectProcessIssueVendor(name:string){const x=processIssueData.suppliers.find((v:any)=>v.name===name);setProcessIssueForm((v:any)=>({...v,vendorName:name,vendorId:x?.id||" "}));}
 function selectProcessIssueProcess(name:string){const x=processIssueData.processes.find((v:any)=>v.name===name);setProcessIssueForm((v:any)=>({...v,process:name,processId:x?.id||""}));}
 function selectProcessIssueUnit(name:string){const x=processIssueData.units.find((v:any)=>v.name===name);setProcessIssueForm((v:any)=>({...v,uom:name,unitId:x?.id||""}));}
-function processIssueStyles(){const so=(processIssueData.salesOrders||[]).find((x:any)=>String(x.docNo||"")===String(processIssueForm.soNo||""));return [...new Set((so?.lines||[]).map((x:any)=>String(x.stylesNo||"").trim()).filter(Boolean))];}
+function processIssueStyles():string[]{const so=(processIssueData.salesOrders||[]).find((x:any)=>String(x.docNo||"")===String(processIssueForm.soNo||""));const styles:string[]=(so?.lines||[]).map((x:any)=>String(x.stylesNo||"").trim()).filter((x:string)=>Boolean(x));return Array.from(new Set<string>(styles));}
 async function saveProcessIssue(e:any){
  e.preventDefault();setModuleBusy(true);setDocError("");
  try{
