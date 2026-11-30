@@ -63,7 +63,7 @@ function validateBusinessDocument(module: string, input: Record<string, any>): V
     item.itemName = validationText(item.itemName, 200);
     item.qty = Number(item.qty); item.rate = Number(item.rate); item.gstRate = Number(item.gstRate ?? 0);
     if (!item.itemName || !validationPositive(item.qty) || !Number.isFinite(item.rate) || item.rate < 0 || !Number.isFinite(item.gstRate) || item.gstRate < 0 || item.gstRate > 100) errors.push("PO line " + (index + 1) + " has invalid order material, quantity, rate or GST.");
-   } else if (module !== "accounting") {
+   } else if (module !== "accounting" && module !== "debit-note") {
     item.itemCode = validationText(item.itemCode, 80); item.itemName = validationText(item.itemName, 200);
     item.qty = Number(item.qty); item.rate = Number(item.rate); item.gstRate = Number(item.gstRate ?? 0);
     if (!item.itemCode || !item.itemName || !validationPositive(item.qty) || !Number.isFinite(item.rate) || item.rate < 0 || !Number.isFinite(item.gstRate) || item.gstRate < 0 || item.gstRate > 100) errors.push("Document line " + (index + 1) + " has invalid item, quantity, rate or GST.");
@@ -101,7 +101,7 @@ export default async function handler(req:any,res:any){
  try{
   const resource=String(req.query?.resource||"masters");if(resource==="health"){const {db}=services();await db.collection("companies").limit(1).get();return reply(res,200,{status:"ok",service:"KRATIKA FASHION GROUP ERP API",database:"connected"});}
   const {auth,db}=services();const h=String(req.headers.authorization||"");if(!h.startsWith("Bearer "))return reply(res,401,{error:"Please sign in again."});
-  const decoded=await auth.verifyIdToken(h.slice(7));const user=await db.collection("users").doc(decoded.uid).get();const profile=user.data()||{};
+  let decoded:any;try{decoded=await auth.verifyIdToken(h.slice(7));}catch(tokenError:any){const code=String(tokenError?.code||"");if(["auth/id-token-expired","auth/invalid-id-token","auth/id-token-revoked","auth/argument-error"].includes(code))return reply(res,401,{error:"Your session has expired. Please sign in again."});throw tokenError;}const user=await db.collection("users").doc(decoded.uid).get();const profile=user.data()||{};
   if(!user.exists||profile.role!=="super_admin"||profile.active!==true)return reply(res,403,{error:"Active Super Admin profile is required."});
   if(resource==="product-photo"){
    if(req.method!=="POST")return reply(res,405,{error:"Photo upload supports POST only."});
