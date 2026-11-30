@@ -111,6 +111,7 @@ function FloatingOptions({anchorRef,children,className="search-select-options"}:
 }
 
 function SearchableSelect({value,onChange,options,placeholder="Select…",required=false,disabled=false}:any){
+ const inputRef=useRef<HTMLInputElement|null>(null);
  const [query,setQuery]=useState("");
  const [open,setOpen]=useState(false);
  const selected=options.find((o:any)=>String(o.value)===String(value));
@@ -123,6 +124,7 @@ function SearchableSelect({value,onChange,options,placeholder="Select…",requir
 }
 
 function SupplierAutocomplete({value,onChange,options}:any){
+ const inputRef=useRef<HTMLInputElement|null>(null);
  const [query,setQuery]=useState(value||"");const [open,setOpen]=useState(false);
  const selected=options.find((x:any)=>String(x.name||"").trim()===String(value||"").trim());
  useEffect(()=>{if(!open)setQuery(value||"");},[value,open]);
