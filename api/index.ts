@@ -28,7 +28,7 @@ function validateBusinessDocument(module: string, input: Record<string, any>): V
   "hr-leaves": ["requestNo", "employeeCode", "fromDate", "toDate"],
   payroll: ["payrollNo", "employeeCode", "employeeName", "period"],
   accounting: ["journalNo", "date", "description"], "general-invoice": ["docNo", "supplierName", "invoiceDate", "invoiceType", "supplierInvoiceNo"],
-  "debit-note": ["debitNo", "supplierName", "supplierInvoiceDate"],
+  "debit-note": ["debitNo", "debitDate", "supplierName", "supplierInvoiceDate"],
  };
  for (const field of requiredByModule[module] || []) if (!validationText(value[field])) errors.push(field + " is required.");
  for (const field of ["docNo", "orderNo", "entryNo", "requestNo", "payrollNo", "journalNo", "customerName", "supplierName", "employeeCode", "employeeName", "productCode", "productName", "location", "salesPersonName", "description", "notes", "reason"]) {
