@@ -363,7 +363,7 @@ async function editGrnInvoice(g:any){
  if(invoiceNo===null)return;
  const invoiceDate=window.prompt("Invoice Date (YYYY-MM-DD)",String(g.invoiceDate||""));
  if(invoiceDate===null)return;
- if(invoiceDate.trim()&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(invoiceDate.trim())){setDocError("Invoice Date YYYY-MM-DD format mein enter karein.");return;}
+ if(invoiceDate.trim()&&!/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate.trim())){setDocError("Invoice Date YYYY-MM-DD format mein enter karein.");return;}
  setModuleBusy(true);setDocError("");
  try{await callApi(token,{resource:"grn",companyId,id:g.id},"PATCH",{invoiceNo:invoiceNo.trim(),invoiceDate:invoiceDate.trim()});setNotice("GRN "+g.grnNo+" invoice details updated. View / Print PDF ab updated details use karega.");await loadModuleRecords();}
  catch(e:any){setDocError(e.message||"GRN invoice update failed.");}
@@ -374,7 +374,7 @@ async function editProcessIssueGrn(g:any,lines:any[]){
  if(invoiceNo===null)return;
  const invoiceDate=window.prompt("Invoice Date (YYYY-MM-DD)",String(g.invoiceDate||""));
  if(invoiceDate===null)return;
- if(invoiceDate.trim()&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(invoiceDate.trim())){setDocError("Invoice Date YYYY-MM-DD format mein enter karein.");return;}
+ if(invoiceDate.trim()&&!/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate.trim())){setDocError("Invoice Date YYYY-MM-DD format mein enter karein.");return;}
  const rates:any[]=[];
  for(const line of lines){const value=window.prompt("Rate for "+String(line.orderMaterial||line.poNo||"item")+" (per unit)",String(line.rate??"0"));if(value===null)return;const rate=Number(value);if(!Number.isFinite(rate)||rate<0){setDocError("Rate valid non-negative number hona chahiye.");return;}rates.push({id:line.id,rate});}
  if(!window.confirm("Process Issue GRN "+g.grnNo+" ke invoice details aur "+rates.length+" item rate(s) update karein?"))return;
