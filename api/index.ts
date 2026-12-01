@@ -473,6 +473,16 @@ export default async function handler(req:any,res:any){
    }
    return reply(res,201,{success:true,verified:firestoreVerified,firestoreVerified,inventoryVerified,inventoryVerification:{expectedLines:expectedStockLines,actualLines:stockRecords.length,expectedQty:expectedStockQty,actualQty:actualStockQty},processIssueGrnNo:savedGrnNo,records:savedRecords,record:savedRecords[0]});
   }
+   if(resource==="history-reports"){
+    if(req.method!=="GET")return reply(res,405,{error:"History reports support GET only."});
+    const read=(name:string,limit=3000)=>root.doc(name).collection("records").orderBy("createdAt","desc").limit(limit).get();
+    const readOps=(name:string,field="timestamp",limit=3000)=>root.doc(name).collection("records").orderBy(field,"desc").limit(limit).get();
+    const [poSnap,toIssueSnap,grnSnap,processSnap,processGrnSnap,issueSnap,salesSnap,invoiceSnap,debitSnap]=await Promise.all([
+     readOps("poData","timestamp",3000),readOps("toBeIssueData","timestamp",3000),read("grnData",3000),read("processIssueData",3000),read("processIssueGrnData",3000),read("issueChalanData",3000),read("salesOrders",2000),read("generalInvoices",2000),read("debitNotes",2000)
+    ]);
+    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
+    return reply(res,200,{poData:rows(poSnap),toBeIssueData:rows(toIssueSnap),grnRecords:rows(grnSnap),processIssues:rows(processSnap),processIssueGrnRecords:rows(processGrnSnap),issueChalanRecords:rows(issueSnap),salesOrders:rows(salesSnap),generalInvoices:rows(invoiceSnap),debitNotes:rows(debitSnap)});
+   }
    if(resource==="reports"){
     const [purchases,sales,production,attendance,leaves,payroll,journals,stock]=await Promise.all([
      root.doc("purchaseOrders").collection("records").limit(500).get(),root.doc("salesOrders").collection("records").limit(500).get(),
