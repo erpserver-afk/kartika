@@ -296,3 +296,30 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{cursor:not-allo
  .reports-page>.heading h1,.reports-page>.heading p,.reports-page>.heading .kicker{color:#111!important}
  .reports-page>.report-filter-panel{box-shadow:none}
 }
+
+
+/* Company-wise ERP dashboard KPI cards */
+.dashboard-page{max-width:1680px;padding-bottom:42px}
+.dashboard-page>.heading{align-items:flex-end;margin-bottom:20px}
+.dashboard-page>.heading h1{font-size:28px;letter-spacing:-.8px;color:#1c304b;margin:4px 0}
+.dashboard-page>.heading p{margin:5px 0 0;color:#7d8a9c;font-size:12px}
+.dashboard-page>.heading button{min-width:132px;border-radius:10px}
+.dashboard-summary{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:19px 22px;margin:0 0 20px;border:1px solid #e3e9f1;border-radius:15px;background:linear-gradient(115deg,#172e4a 0%,#294b6b 100%);box-shadow:0 9px 24px rgba(23,46,74,.11);color:#fff}
+.dashboard-summary>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dashboard-summary>div:last-child{text-align:right;align-items:flex-end}
+.dashboard-summary small{font-size:9px;font-weight:850;letter-spacing:1.2px;color:#b9cce0}
+.dashboard-summary strong{font-size:17px;font-weight:800;letter-spacing:-.2px;color:#fff;overflow-wrap:anywhere}
+.dashboard-summary span{font-size:10px;color:#d1ddeb}
+.dashboard-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+.dashboard-kpi-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-width:0;min-height:178px;padding:17px 18px 15px;border:1px solid #e4eaf1;border-radius:15px;background:linear-gradient(145deg,#fff 0%,#f9fbfd 100%);box-shadow:0 5px 17px rgba(27,46,70,.045);text-align:left;cursor:pointer;transition:transform .18s,border-color .18s,box-shadow .18s;color:#243954}
+.dashboard-kpi-card:hover{transform:translateY(-3px);border-color:#c9d6e5;box-shadow:0 12px 25px rgba(27,46,70,.09)}
+.dashboard-kpi-icon{display:grid;place-items:center;width:36px;height:36px;margin-bottom:11px;border-radius:11px;background:#edf3f8;color:#2d4d6c;font-size:18px;font-weight:800}
+.dashboard-kpi-name{font-size:11px;font-weight:850;letter-spacing:.35px;text-transform:uppercase;color:#64748a}
+.dashboard-kpi-card>strong{margin:7px 0 1px;font-size:27px;line-height:1.12;font-weight:850;letter-spacing:-.8px;color:#1c304b;overflow-wrap:anywhere}
+.dashboard-kpi-unit{font-size:10px;font-weight:700;color:#718198}
+.dashboard-kpi-card>small{display:block;margin-top:8px;color:#8995a5;font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.dashboard-kpi-link{margin-top:auto;padding-top:12px;font-size:9px;font-weight:800;letter-spacing:.3px;color:#426487}
+.dashboard-loading,.dashboard-empty{padding:25px;text-align:center;color:#7b899b}
+@media(max-width:1100px){.dashboard-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.dashboard-page>.heading{align-items:flex-start;gap:12px;flex-direction:column}.dashboard-page>.heading button{width:100%}.dashboard-summary{align-items:flex-start;flex-direction:column;padding:16px}.dashboard-summary>div:last-child{text-align:left;align-items:flex-start}.dashboard-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dashboard-kpi-card{min-height:165px;padding:14px}.dashboard-kpi-card>strong{font-size:23px}}
+@media(max-width:390px){.dashboard-kpi-grid{grid-template-columns:1fr}.dashboard-kpi-card{min-height:145px}}
