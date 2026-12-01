@@ -189,3 +189,49 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{cursor:not-allo
 
 /* Center report history section headings */
 .report-section-heading{text-align:center;width:100%;}
+
+
+/* Modern PO History and Styles History report experience */
+.reports-page{max-width:1600px}
+.reports-page>.heading{align-items:flex-end;margin-bottom:22px}
+.reports-page>.heading h1{letter-spacing:-.7px}
+.reports-page>.panel{border:1px solid #e6eaf1;border-radius:16px;background:linear-gradient(145deg,#fff 0%,#fbfcfe 100%);box-shadow:0 8px 26px rgba(27,43,68,.055);padding:20px 22px;margin-bottom:18px}
+.reports-page>.panel .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 18px;align-items:end}
+.reports-page>.panel .fields label{display:flex;flex-direction:column;gap:8px;color:#52617a;font-size:11px;font-weight:750;letter-spacing:.15px}
+.reports-page>.panel .fields select{height:44px;width:100%;border:1px solid #d9e1ec;border-radius:10px;background:#fff;padding:0 13px;color:#20324e;font-size:12px;box-shadow:0 2px 5px rgba(30,48,76,.025);transition:border-color .18s,box-shadow .18s}
+.reports-page>.panel .fields select:focus{outline:none;border-color:#9aabc4;box-shadow:0 0 0 4px rgba(83,111,151,.11)}
+.reports-page>section.panel:not(:first-of-type){border:1px solid #e5eaf1;border-radius:16px;background:#fff;box-shadow:0 7px 24px rgba(28,44,69,.045);padding:21px 22px;margin:0 0 18px;min-width:0}
+.reports-page>section.panel h2{font:800 15px/1.35 Manrope,Arial,sans-serif;color:#1d304d;letter-spacing:.1px;text-align:center;margin:0 0 17px;padding:0 0 13px;border-bottom:1px solid #edf0f5}
+.reports-page>section.panel .panel-head{justify-content:center;text-align:center;margin-bottom:16px}
+.reports-page>section.panel .panel-head>div{width:100%}
+.reports-page>section.panel .panel-head p{margin:5px 0 0;font-size:11px;color:#7c899c}
+.reports-page .table-scroll{width:100%;max-width:100%;overflow:auto;border:1px solid #e8edf3;border-radius:11px;background:#fff;scrollbar-width:thin}
+.reports-page .table-scroll table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;font-size:11px;color:#34445c}
+.reports-page .table-scroll thead th{position:sticky;top:0;z-index:1;padding:12px 13px;background:#f1f4f8;color:#5c6b81;font-size:9px;font-weight:850;letter-spacing:.55px;text-transform:uppercase;text-align:left;border-bottom:1px solid #e0e6ee}
+.reports-page .table-scroll tbody td{padding:11px 13px;border-bottom:1px solid #edf0f4;vertical-align:middle;line-height:1.45}
+.reports-page .table-scroll tbody tr:last-child td{border-bottom:0}
+.reports-page .table-scroll tbody tr:nth-child(even){background:#fbfcfe}
+.reports-page .table-scroll tbody tr:hover{background:#f3f7fc}
+.reports-page .table-scroll tbody td:first-child{font-weight:650;color:#273b59}
+.reports-page .table-scroll tbody td:empty:after{content:"—";color:#a3adbb}
+.reports-page .table-scroll .empty{padding:25px;text-align:center;color:#8995a6}
+.reports-page .report-section-heading{display:flex;align-items:center;justify-content:center;gap:10px}
+.reports-page>section.panel .report-section-heading:before,.reports-page>section.panel .report-section-heading:after{content:"";display:block;width:26px;height:1px;background:#c9d3e0}
+.reports-page .stats{gap:14px}
+.reports-page .stats article{border:1px solid #e6ebf2;border-radius:14px;box-shadow:0 5px 18px rgba(28,44,69,.04);padding:17px;background:linear-gradient(145deg,#fff,#fafbfd)}
+.reports-page .stats article strong{font-size:23px;color:#1c304d}
+.reports-page img{transition:transform .2s,box-shadow .2s}
+.reports-page a:hover img{transform:translateY(-2px);box-shadow:0 9px 22px rgba(27,43,68,.12)}
+@media(max-width:760px){
+ .reports-page{padding-left:12px;padding-right:12px}
+ .reports-page>.panel,.reports-page>section.panel:not(:first-of-type){padding:15px 13px;border-radius:12px}
+ .reports-page>.panel .fields{grid-template-columns:1fr}
+ .reports-page .table-scroll table{font-size:10px}
+ .reports-page .table-scroll thead th{padding:10px}
+ .reports-page .table-scroll tbody td{padding:9px 10px}
+}
+@media print{
+ .reports-page>section.panel{break-inside:avoid;box-shadow:none!important;border:1px solid #d9dfe8!important}
+ .reports-page .table-scroll{overflow:visible!important}
+ .reports-page .table-scroll table{white-space:normal!important}
+}
