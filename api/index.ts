@@ -186,7 +186,7 @@ export default async function handler(req:any,res:any){
    "general-invoice":{collection:"generalInvoices",number:"docNo",party:"supplierName",dates:["invoiceDate"],statuses:["Saved","Cancelled"],lines:true},
    "debit-note":{collection:"debitNotes",number:"debitNo",party:"supplierName",dates:["debitDate","supplierInvoiceDate"],statuses:["Saved","Cancelled"],lines:true}
   };
-  if(resource==="documents"||resource==="reports"||resource==="purchase-register"||resource==="grn"||resource==="process-issue-grn"||resource==="issue-chalan"||resource==="process-issue"){
+  if(resource==="documents"||resource==="reports"||resource==="history-reports"||resource==="purchase-register"||resource==="grn"||resource==="process-issue-grn"||resource==="issue-chalan"||resource==="process-issue"){
    const companyId=String(req.query?.companyId||req.body?.companyId||"");
    if(!/^[a-zA-Z0-9_-]{2,100}$/.test(companyId))return reply(res,400,{error:"Select a valid company."});
    const companyRef=companyPath(companyId);const companySnap=await companyRef.get();
