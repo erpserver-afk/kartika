@@ -475,8 +475,8 @@ export default async function handler(req:any,res:any){
   }
    if(resource==="history-reports"){
     if(req.method!=="GET")return reply(res,405,{error:"History reports support GET only."});
-    const read=(name:string,limit=3000)=>root.doc(name).collection("records").orderBy("createdAt","desc").limit(limit).get();
-    const readOps=(name:string,field="timestamp",limit=3000)=>root.doc(name).collection("records").orderBy(field,"desc").limit(limit).get();
+    const read=(name:string,limit=3000)=>root.doc(name).collection("records").limit(limit).get();
+    const readOps=(name:string,field="timestamp",limit=3000)=>root.doc(name).collection("records").limit(limit).get();
     const [poSnap,toIssueSnap,grnSnap,processSnap,processGrnSnap,issueSnap,salesSnap,invoiceSnap,debitSnap]=await Promise.all([
      readOps("poData","timestamp",3000),readOps("toBeIssueData","timestamp",3000),read("grnData",3000),read("processIssueData",3000),read("processIssueGrnData",3000),read("issueChalanData",3000),read("salesOrders",2000),read("generalInvoices",2000),read("debitNotes",2000)
     ]);
