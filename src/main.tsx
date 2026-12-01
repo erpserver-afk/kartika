@@ -464,11 +464,11 @@ function printSavedProcessIssueGrn(processIssueGrnNo:string){
  };
  const pdfRows=rows.map((g:any)=>{
   const po=findPo(g)||{};
-  const net=Number(po.netAmount??g.netAmount??0);
-  const cgstAmount=Number(po.cgst??g.cgst??0),sgstAmount=Number(po.sgst??g.sgst??0),igstAmount=Number(po.igst??g.igst??0);
+  const net=Number(g.netAmount??po.netAmount??0);
+  const cgstAmount=Number(g.cgst??po.cgst??0),sgstAmount=Number(g.sgst??po.sgst??0),igstAmount=Number(g.igst??po.igst??0);
   const pct=(amount:number)=>net>0?amount/net*100:0;
   return {...g,poNo:g.poNo||po.poNo,styleNo:g.styleNo||po.styleNo,orderMaterial:g.orderMaterial||po.orderMaterial,unit:g.unit||po.unit,
-   rate:Number(po.rate??g.rate??0),
+   rate:Number(g.rate??po.rate??0),
    cgst_pct:pct(cgstAmount),sgst_pct:pct(sgstAmount),igst_pct:pct(igstAmount),
    cgstRate:pct(cgstAmount),sgstRate:pct(sgstAmount),igstRate:pct(igstAmount)};
  });
