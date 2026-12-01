@@ -192,6 +192,18 @@ export default async function handler(req:any,res:any){
    const companyRef=companyPath(companyId);const companySnap=await companyRef.get();
    if(!companySnap.exists||companySnap.data()?.active!==true)return reply(res,404,{error:"Company not found or inactive."});
    const root=companyRef.collection("operations");
+  const deleteOperationRecord=async(collection:any,id:string)=>{
+   if(!/^[a-zA-Z0-9_-]{10,100}$/.test(id))return {status:400,body:{error:"Invalid record ID."}};
+   const ref=collection.doc(id),snap=await ref.get();if(!snap.exists)return {status:404,body:{error:"Record not found."}};
+   const current=snap.data()||{};if(current.deletedAt)return {status:409,body:{error:"Record is already archived."}};
+   const mode=String(req.body?.mode||req.query?.mode||"soft");if(!["soft","permanent"].includes(mode))return {status:400,body:{error:"Delete mode must be soft or permanent."}};
+   if(mode==="soft"){await ref.update({deletedAt:FieldValue.serverTimestamp(),deletedBy:decoded.uid,deleteMode:"soft",updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid});return {status:200,body:{success:true,mode:"soft"}};}
+   const stock=await companyRef.collection("inventoryTransactions").where("sourceDocumentId","==",id).limit(1).get();
+   if(!stock.empty)return {status:409,body:{error:"Permanent delete blocked: linked inventory ledger entries exist. Archive the record or reverse the stock transaction first."}};
+   if(["grn","process-issue-grn","issue-chalan"].includes(resource))return {status:409,body:{error:"Permanent delete blocked for stock-impacting documents. Use Archive to preserve audit history."}};
+   if(resource==="process-issue"){const linked=await root.doc("processIssueGrnData").collection("records").where("poRowId","==",id).limit(1).get();if(!linked.empty)return {status:409,body:{error:"Permanent delete blocked: Process Issue GRN is linked to this Process Issue."}};}
+   await ref.delete();return {status:200,body:{success:true,mode:"permanent"}};
+  };
   if(resource==="purchase-register"){
    if(req.method!=="GET")return reply(res,405,{error:"Purchase Register supports GET only."});
    const [poSnap,issueSnap]=await Promise.all([
@@ -209,11 +221,11 @@ export default async function handler(req:any,res:any){
     companyRef.collection("inventoryTransactions").orderBy("createdAt","desc").limit(2000).get()
    ]);
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
-   const issues=rows(issueSnap),pendingRows=rows(toIssueSnap),stockRows=rows(stockSnap);
+   const issues=rows(issueSnap).filter((x:any)=>!x.deletedAt),pendingRows=rows(toIssueSnap),stockRows=rows(stockSnap);
    const stockBalances=new Map<string,any>();
    for(const x of stockRows){const key=[String(x.itemName||"").trim().toLowerCase(),String(x.unit||"").trim().toLowerCase()].join("::");const r=stockBalances.get(key)||{itemName:x.itemName,unit:x.unit,onHand:0,itemCode:x.itemCode};r.onHand+=(x.movement==="IN"?1:x.movement==="OUT"?-1:x.movement==="ADJUSTMENT"?(x.adjustmentDirection==="OUT"?-1:1):0)*Number(x.quantity||0);stockBalances.set(key,r);}
    const rowsWithBalance=pendingRows.map((p:any)=>{const issued=issues.filter((x:any)=>x.toBeIssueRowId===p.id).reduce((n:number,x:any)=>n+Number(x.issueQty||0),0);return {...p,issuedQty:issued,pendingIssueQty:Math.max(0,Number(p.toBeIssueQty||0)-issued)};}).filter((p:any)=>p.pendingIssueQty>0);
-   if(req.method==="GET")return reply(res,200,{pendingIssueData:rowsWithBalance,issueChalanRecords:issues,inventoryBalances:[...stockBalances.values()]});
+   if(req.method==="DELETE"){const result=await deleteOperationRecord(issueCollection,String(req.query?.id||req.body?.id||""));return reply(res,result.status,result.body);}if(req.method==="GET")return reply(res,200,{pendingIssueData:rowsWithBalance,issueChalanRecords:issues,inventoryBalances:[...stockBalances.values()]});
    if(req.method!=="POST")return reply(res,405,{error:"Issue Chalan supports GET and POST only."});
    const b=req.body||{},poNo=validationText(b.poNo,100),supplierName=validationText(b.supplierName,200),challanDate=String(b.date||"");
    const details=Array.isArray(b.items)?b.items:[];
@@ -252,9 +264,9 @@ export default async function handler(req:any,res:any){
     root.doc("processIssueSequence").get()
    ]);
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
-   const records=rows(recordsSnap),poData=rows(poSnap),active=(snap:any)=>rows(snap).filter((x:any)=>x.status!=="Inactive"),processes=active(processSnap),suppliers=active(supplierSnap),units=active(unitSnap),rawMaterials=active(materialSnap),salesOrders=rows(salesSnap);
+   const records=rows(recordsSnap).filter((x:any)=>!x.deletedAt),poData=rows(poSnap),active=(snap:any)=>rows(snap).filter((x:any)=>x.status!=="Inactive"&&!x.deletedAt),processes=active(processSnap),suppliers=active(supplierSnap),units=active(unitSnap),rawMaterials=active(materialSnap),salesOrders=rows(salesSnap);
    const nextPoNo="PI-"+String(Number(sequenceSnap.data()?.lastNumber||0)+1).padStart(5,"0");
-   if(req.method==="GET")return reply(res,200,{records,poData,processes,suppliers,units,rawMaterials,salesOrders,nextPoNo});
+   if(req.method==="DELETE"){const result=await deleteOperationRecord(collection,String(req.query?.id||req.body?.id||""));return reply(res,result.status,result.body);}if(req.method==="GET")return reply(res,200,{records,poData,processes,suppliers,units,rawMaterials,salesOrders,nextPoNo});
    if(req.method!=="POST")return reply(res,405,{error:"Process Issue supports GET and POST only."});
    const b=req.body||{},poNo=validationText(b.poNo,120),issueDate=String(b.issueDate||""),soNo=validationText(b.soNo,100),styleNo=validationText(b.styleNo,120),vendorName=validationText(b.vendorName,200),process=validationText(b.process,120),expectedDeliveryDate=String(b.expectedDeliveryDate||""),productName=validationText(b.productName,250),uom=validationText(b.uom,40),issueQty=Number(b.issueQty),rate=Number(b.rate||0);
    if(!poNo||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(issueDate)||!soNo||!styleNo||!vendorName||!process||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(expectedDeliveryDate)||!productName||!uom||!Number.isFinite(issueQty)||issueQty<=0||!Number.isFinite(rate)||rate<0)return reply(res,400,{error:"PO No, valid Issue Date, SO No, Style No, Vendor, Process, Expected Delivery Date, Product, positive Issue Qty, UOM and valid Rate are required."});
@@ -291,7 +303,7 @@ export default async function handler(req:any,res:any){
     grnCollection.orderBy("createdAt","desc").limit(2000).get()
    ]);
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
-   if(req.method==="GET")return reply(res,200,{poData:rows(poSnap),grnRecords:rows(grnSnap)});
+   if(req.method==="DELETE"){const result=await deleteOperationRecord(grnCollection,String(req.query?.id||req.body?.id||""));return reply(res,result.status,result.body);}if(req.method==="DELETE"){const result=await deleteOperationRecord(grnCollection,String(req.query?.id||req.body?.id||""));return reply(res,result.status,result.body);}if(req.method==="GET")return reply(res,200,{poData:rows(poSnap),grnRecords:rows(grnSnap).filter((x:any)=>!x.deletedAt)});
    if(req.method!=="POST")return reply(res,405,{error:"GRN supports GET and POST only."});
    const body=req.body||{};
    const grnDate=String(body.grnDate||"");
@@ -380,7 +392,7 @@ export default async function handler(req:any,res:any){
    ]);
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
    const processRows=rows(processSnap);
-   const grnRecords=rows(grnSnap);
+   const grnRecords=rows(grnSnap).filter((x:any)=>!x.deletedAt);
    const consumedById=new Map<string,number>();
    for(const g of grnRecords){const id=String(g.poRowId||"");consumedById.set(id,(consumedById.get(id)||0)+Number(g.consumedQty??(Number(g.receivedQty||0)+Number(g.shrinkageQty||0))));}
    const poData=processRows.map((p:any)=>({
@@ -395,7 +407,7 @@ export default async function handler(req:any,res:any){
     pendingQty:Math.max(0,Number(p.issueQty||0)-(consumedById.get(p.id)||0)),
     issuedQty:Number(p.issueQty||0)
    })).filter((p:any)=>p.poNo&&p.vendorName&&p.orderQty>0&&p.pendingQty>0);
-   if(req.method==="GET")return reply(res,200,{poData,grnRecords});
+   if(req.method==="DELETE"){const result=await deleteOperationRecord(collection,String(req.query?.id||req.body?.id||""));return reply(res,result.status,result.body);}if(req.method==="GET")return reply(res,200,{poData,grnRecords});
    if(req.method!=="POST")return reply(res,405,{error:"Process Issue GRN supports GET and POST only."});
    const body=req.body||{};
    const grnDate=String(body.grnDate||"");
