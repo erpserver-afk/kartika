@@ -303,6 +303,15 @@ export default async function handler(req:any,res:any){
     grnCollection.orderBy("createdAt","desc").limit(2000).get()
    ]);
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
+   if(req.method==="PATCH"){
+    const id=String(req.query?.id||req.body?.id||"");if(!/^[a-zA-Z0-9_-]{10,100}$/.test(id))return reply(res,400,{error:"Invalid GRN record ID."});
+    const ref=grnCollection.doc(id),old=await ref.get();if(!old.exists)return reply(res,404,{error:"GRN record not found."});
+    const invoiceNo=validationText(req.body?.invoiceNo,100),invoiceDate=String(req.body?.invoiceDate||"");
+    if(invoiceDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(invoiceDate))return reply(res,400,{error:"Invoice Date must use YYYY-MM-DD format."});
+    const group=await grnCollection.where("grnNo","==",String(old.data()?.grnNo||"")).get();const batch=db.batch();
+    for(const d of group.docs)batch.update(d.ref,{invoiceNo,invoiceDate,updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid,updatedByEmail:actorEmail});
+    await batch.commit();return reply(res,200,{success:true,updatedRecords:group.size});
+   }
    if(req.method==="DELETE"){const result=await deleteOperationRecord(grnCollection,String(req.query?.id||req.body?.id||""));return reply(res,result.status,result.body);}if(req.method==="DELETE"){const result=await deleteOperationRecord(grnCollection,String(req.query?.id||req.body?.id||""));return reply(res,result.status,result.body);}if(req.method==="GET")return reply(res,200,{poData:rows(poSnap),grnRecords:rows(grnSnap).filter((x:any)=>!x.deletedAt)});
    if(req.method!=="POST")return reply(res,405,{error:"GRN supports GET and POST only."});
    const body=req.body||{};
@@ -391,6 +400,28 @@ export default async function handler(req:any,res:any){
     collection.orderBy("createdAt","desc").limit(3000).get()
    ]);
    const rows=(snap:any)=>snap.docs.map((d:any)=>({id:d.id,...d.data()}));
+   if(req.method==="PATCH"){
+    const id=String(req.query?.id||req.body?.id||"");if(!/^[a-zA-Z0-9_-]{10,100}$/.test(id))return reply(res,400,{error:"Invalid Process Issue GRN record ID."});
+    const ref=collection.doc(id),old=await ref.get();if(!old.exists)return reply(res,404,{error:"Process Issue GRN record not found."});
+    const b=req.body||{},updates:any={updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid,updatedByEmail:actorEmail};
+    if(b.invoiceNo!==undefined||b.invoiceDate!==undefined){
+     const invoiceNo=validationText(b.invoiceNo??old.data()?.invoiceNo,100),invoiceDate=String(b.invoiceDate??old.data()?.invoiceDate??"");
+     if(invoiceDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(invoiceDate))return reply(res,400,{error:"Invoice Date must use YYYY-MM-DD format."});
+     const group=await collection.where("grnNo","==",String(old.data()?.grnNo||"")).get();const batch=db.batch();
+     for(const d of group.docs)batch.update(d.ref,{invoiceNo,invoiceDate,updatedAt:FieldValue.serverTimestamp(),updatedBy:decoded.uid,updatedByEmail:actorEmail});
+     if(b.rate===undefined){await batch.commit();return reply(res,200,{success:true,updatedRecords:group.size});}
+     await batch.commit();
+    }
+    if(b.rate!==undefined){
+     const rate=Number(b.rate);if(!Number.isFinite(rate)||rate<0)return reply(res,400,{error:"Rate must be a valid non-negative number."});
+     const row=old.data()||{},oldNet=Number(row.netAmount||0),cgstPct=oldNet>0?Number(row.cgst||0)/oldNet:0,sgstPct=oldNet>0?Number(row.sgst||0)/oldNet:0,igstPct=oldNet>0?Number(row.igst||0)/oldNet:0;
+     const netAmount=Number(row.orderedQty||0)*rate;
+     Object.assign(updates,{rate,netAmount,cgst:netAmount*cgstPct,sgst:netAmount*sgstPct,igst:netAmount*igstPct});
+    }
+    if(b.invoiceNo===undefined&&b.invoiceDate===undefined&&b.rate===undefined)return reply(res,400,{error:"Provide invoice number, invoice date or rate to update."});
+    if(b.rate!==undefined)await ref.update(updates);
+    return reply(res,200,{success:true});
+   }
    const processRows=rows(processSnap);
    const grnRecords=rows(grnSnap).filter((x:any)=>!x.deletedAt);
    const consumedById=new Map<string,number>();
